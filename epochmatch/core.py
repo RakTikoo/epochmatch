@@ -124,6 +124,14 @@ class Catalogue:
 
         if id_col is not None:
             self.ids = [str(v) for v in table[id_col]]
+            duplicates = len(self.ids) - len(set(self.ids))
+            if duplicates:
+                noun = "value" if duplicates == 1 else "values"
+                self.warnings.append(
+                    f"catalogue {label} id column '{id_col}' has "
+                    f"{duplicates} duplicate {noun}; output rows with "
+                    "those IDs cannot be told apart"
+                )
         else:
             self.ids = [str(i) for i in range(n)]
 

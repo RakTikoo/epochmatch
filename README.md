@@ -85,6 +85,7 @@ $ epochmatch A.csv B.fits --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 --
 - Inputs can be CSV, VOTable or FITS tables (anything `astropy.table` reads), mixed freely.
 - Columns: `ra`, `dec` in degrees; `pmra`, `pmdec` in mas/yr, using the `pm_ra_cosdec` convention (as in Gaia). Rename any of them with `--ra-col`, `--dec-col`, `--pmra-col`, `--pmdec-col`.
 - `--id-a` / `--id-b` name an ID column per catalogue. Without one, the ID is the row number (0-based).
+- Repeated IDs in a named column produce one warning per catalogue. Each occurrence after the first counts as a duplicate. Matching is unchanged.
 - `--propagated-columns` adds the propagated position of each side at the common epoch to the matched output (`ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg`, `dec_b_prop_deg`). Default behaviour is unchanged when the flag is omitted.
 - `--to-epoch` defaults to the later of the two epochs.
 - If a catalogue has no proper-motion columns, its positions are matched as-is and a clear warning is printed — the match for that side is static, and the summary never hides that.

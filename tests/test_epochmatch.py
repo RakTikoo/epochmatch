@@ -33,6 +33,30 @@ def make_table(ids, ra, dec, pmra=None, pmdec=None):
     return t
 
 
+class TestDuplicateIDs(unittest.TestCase):
+    def test_warns_once_per_side_without_changing_matches(self):
+        ra = [10., 20., 30., 40.]
+        dec = [0.] * 4
+        a = make_table(["x", "x", "x", "y"], ra, dec)
+        b = make_table(["1", "2", "3", "1"], ra, dec)
+        result = match_tables(a, b, epoch_a=2000., epoch_b=2000.,
+                              to_epoch=2000., radius_arcsec=1.,
+                              id_a="id", id_b="id")
+        warnings = [w for w in result.warnings if "duplicate" in w]
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("catalogue A id column 'id' has 2 duplicate values", warnings[0])
+        self.assertIn("catalogue B id column 'id' has 1 duplicate value", warnings[1])
+        self.assertEqual(len(result.matched), 4)
+        self.assertEqual(list(result.matched["id_a"]).count("x"), 3)
+
+    def test_unique_and_implicit_ids_are_quiet(self):
+        a = make_table(["a", "b"], [10., 20.], [0., 0.])
+        b = make_table(["c", "c"], [10., 20.], [0., 0.])
+        result = match_tables(a, b, epoch_a=2000., epoch_b=2000.,
+                              to_epoch=2000., radius_arcsec=1., id_a="id")
+        self.assertFalse(any("duplicate" in w for w in result.warnings))
+
+
 class TestEpochPropagationRecoversMatches(unittest.TestCase):
     """(1) Stars that moved far between epochs: a naive position match
     fails, epochmatch recovers the true pairs."""
