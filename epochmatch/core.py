@@ -423,6 +423,12 @@ def match_tables(table_a: Table, table_b: Table, *,
     else:
         ambiguous_t = Table(names=["id_a", "id_b", "sep_arcsec", "reason"])
 
+    ambiguous_pair_count = len(ambiguous_t)
+    if ambiguous_pair_count > 100_000:
+        warnings.append(
+            f"large ambiguous output: {ambiguous_pair_count} candidate pairs"
+        )
+
     def _unmatched(cat, rows, id_name, prefix):
         t = Table()
         t[id_name] = [cat.ids[r] for r in rows]

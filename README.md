@@ -120,7 +120,9 @@ Honest list:
 - **The proper-motion convention is `pm_ra_cosdec`** (the RA motion already includes the cos(Dec) factor), matching Gaia and most modern catalogues.
 - **Ambiguity is positional only.** epochmatch does not do probabilistic or magnitude-aware matching (no NWAY-style Bayesian cross-match); close pairs are reported, not resolved.
 - **Not built for billion-row surveys.** Matching is a KD-tree over both catalogues in memory — comfortable for thousands to millions of rows, not a Gaia-scale join. For that, use a partitioned tool such as LSDB.
-- **Dense fields grow quadratically in the output.** If N stars on each side all fall inside one match radius, the ambiguous file gets N×N candidate rows — that is the honest answer, but it is big. (Measured: a 300×300 fully coincident field finishes in about a second; a sparse 20,000×20,000 match takes about 2 seconds.)
+- **Dense fields grow quadratically in the output.** If N stars on each side all fall inside one match
+  radius, the ambiguous file gets N×N candidate rows — that is the honest answer, but it is big.
+  epochmatch warns before writing output files when the ambiguous output exceeds 100,000 candidate pairs.
 - **Extreme proper motions are model-sensitive.** Propagation is exact linear space motion (via Astropy/ERFA). A constant-angular-rate approximation differs from it by ~0.3 arcsec at |pm| ≈ 100,000 mas/yr over a 16-year baseline — but no known star moves that fast (Barnard's star, the fastest, is ~10,300 mas/yr, where the difference is ~0.003 arcsec), so this does not affect real catalogues.
 - Separations are computed at the common epoch; by default the coordinate columns in the outputs are the original catalogue values, not the propagated ones. Pass `--propagated-columns` to also write the propagated positions (at the common epoch) as `ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg` and `dec_b_prop_deg` in the matched output. For a catalogue without proper-motion columns, the proper-motion columns in the matched output are NaN rather than a fabricated 0.0.
 

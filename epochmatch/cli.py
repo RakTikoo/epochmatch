@@ -66,6 +66,10 @@ def main(argv=None) -> int:
             pmra_col=args.pmra_col, pmdec_col=args.pmdec_col,
             id_a=args.id_a, id_b=args.id_b,
             include_propagated=args.propagated_columns)
+
+        for warning in result.warnings:
+            print(f"warning: {warning}", file=sys.stderr)
+
         outputs = {
             "matched": result.matched,
             "unmatched_a": result.unmatched_a,
@@ -83,8 +87,6 @@ def main(argv=None) -> int:
               file=sys.stderr)
         return 2
 
-    for warning in result.warnings:
-        print(f"warning: {warning}", file=sys.stderr)
     print(f"Matched: {len(result.matched)}")
     print(f"Ambiguous: {len(result.ambiguous)}")
     print(f"Unmatched in A: {len(result.unmatched_a)}")

@@ -33,6 +33,55 @@ def make_table(ids, ra, dec, pmra=None, pmdec=None):
     return t
 
 
+class TestLargeAmbiguousOutput(unittest.TestCase):
+    def _coincident_catalogues(self, size):
+        a = make_table(
+            [f"a{i}" for i in range(size)],
+            [10.0] * size,
+            [30.0] * size,
+        )
+        b = make_table(
+            [f"b{i}" for i in range(size)],
+            [10.0] * size,
+            [30.0] * size,
+        )
+        return a, b
+
+    def test_warns_when_ambiguous_output_exceeds_limit(self):
+        a, b = self._coincident_catalogues(400)
+
+        result = match_tables(
+            a, b,
+            epoch_a=2000.0,
+            epoch_b=2000.0,
+            to_epoch=2000.0,
+            radius_arcsec=2.0,
+        )
+
+        self.assertEqual(len(result.ambiguous), 160_000)
+        warnings = [
+            warning for warning in result.warnings
+            if "large ambiguous output" in warning
+        ]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("160000", warnings[0])
+
+    def test_does_not_warn_below_limit(self):
+        a, b = self._coincident_catalogues(300)
+
+        result = match_tables(
+            a, b,
+            epoch_a=2000.0,
+            epoch_b=2000.0,
+            to_epoch=2000.0,
+            radius_arcsec=2.0,
+        )
+
+        self.assertEqual(len(result.ambiguous), 90_000)
+        self.assertFalse(
+            any("large ambiguous output" in warning
+                for warning in result.warnings)
+        )
 class TestDuplicateIDs(unittest.TestCase):
     def test_warns_once_per_side_without_changing_matches(self):
         ra = [10., 20., 30., 40.]
