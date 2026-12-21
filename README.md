@@ -6,7 +6,7 @@
 
 Matching two catalogues by raw position only works if both were measured at the same time. They usually were not: a star with a proper motion of 400 mas/yr sits ~6 arcsec away from its year-2000 position by 2016, far outside a normal 1–2 arcsec match radius. The usual matchers treat the sky as frozen, so movers silently mismatch or vanish. epochmatch propagates both catalogues to one shared epoch before matching, and tells you plainly which pairs matched, which did not, and which were too close to call.
 
-**Quick install:** `pip install git+https://github.com/RakTikoo/epochmatch` (Python 3.10+; Astropy, NumPy and SciPy). Details under [Install](#install).
+**Quick install:** `pip install epochmatch` (Python 3.10+; Astropy, NumPy and SciPy). Details under [Install](#install).
 
 
 ![epochmatch terminal demo](docs/demo.gif)
@@ -41,8 +41,10 @@ S3 moved ~6 arcsec between the epochs, and at the common epoch it has three B ro
 ## Install
 
 ```console
-$ pip install git+https://github.com/RakTikoo/epochmatch
+$ pip install epochmatch
 ```
+
+From source: `pip install git+https://github.com/RakTikoo/epochmatch`
 
 Needs Python 3.10+; depends on Astropy, NumPy and SciPy. Or from a clone: `pip install .`
 

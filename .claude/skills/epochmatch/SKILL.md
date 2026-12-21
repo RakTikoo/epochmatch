@@ -18,8 +18,10 @@ candidates fall inside the radius.
 ## Install
 
 ```bash
-pip install git+https://github.com/RakTikoo/epochmatch
+pip install epochmatch
 ```
+
+From source: `pip install git+https://github.com/RakTikoo/epochmatch`
 
 This provides the `epochmatch` command.
 
