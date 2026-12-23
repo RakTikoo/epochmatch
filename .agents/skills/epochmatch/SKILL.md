@@ -48,7 +48,7 @@ The command prints a four-line summary (`Matched`, `Ambiguous`,
 
 - `<out>_matched.csv` — one row per matched pair, with `sep_arcsec` at the
   common epoch plus both rows' coordinate and proper-motion columns.
-- `<out>_unmatched_a.csv` / `<out>_unmatched_b.csv` — rows with no candidate.
+- `<out>_unmatched_a.csv` / `<out>_unmatched_b.csv` — rows with no candidate, with a `reason` column (`missing_or_nonfinite_values` or `no_candidate_within_radius`).
 - `<out>_ambiguous.csv` — one row per candidate pair, with a `reason` (for
   example `multiple_candidates_within_radius`). Ambiguous pairs are
   reported, never silently resolved: a non-empty file means those pairs

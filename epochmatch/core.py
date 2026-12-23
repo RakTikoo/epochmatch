@@ -434,6 +434,15 @@ def match_tables(table_a: Table, table_b: Table, *,
         t[id_name] = [cat.ids[r] for r in rows]
         t[f"{prefix}_ra"] = cat.ra[rows] if rows else np.array([])
         t[f"{prefix}_dec"] = cat.dec[rows] if rows else np.array([])
+        # Say why each row is unmatched: a row that could never be
+        # matched (missing/non-finite coordinate or proper motion) is
+        # not the same as one that was usable but had no counterpart
+        # within the radius.
+        t["reason"] = [
+            "no_candidate_within_radius" if cat.finite[r]
+            else "missing_or_nonfinite_values"
+            for r in rows
+        ]
         return t
 
     return MatchResult(

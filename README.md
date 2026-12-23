@@ -108,7 +108,7 @@ All CSV, written next to wherever you run the command:
 | File | Contents |
 |---|---|
 | `<out>_matched.csv` | `id_a`, `id_b`, `sep_arcsec` (at the common epoch), plus both rows' coordinate and proper-motion columns |
-| `<out>_unmatched_a.csv` / `<out>_unmatched_b.csv` | rows with no candidate, with their coordinates |
+| `<out>_unmatched_a.csv` / `<out>_unmatched_b.csv` | rows with no candidate, with their coordinates and a `reason` (`missing_or_nonfinite_values` or `no_candidate_within_radius`) |
 | `<out>_ambiguous.csv` | one row per candidate pair, with separation and reason |
 
 ## Limits
