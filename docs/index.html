@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How do I cross-match star catalogues measured at different epochs? — epochmatch by RakTikoo</title>
+<meta name="description" content="Matching two catalogues by raw position only works if both were measured at the same time. epochmatch moves positions to a common epoch with proper motions first, so stars that moved still match — and says plainly which pairs were too close to call.">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+  pre { background: #f6f6f6; padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.7rem; text-align: left; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.9rem; color: #555; }
+  a { color: #0b5cad; }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "epochmatch by RakTikoo",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "sameAs": "https://github.com/RakTikoo/epochmatch"
+}
+</script>
+</head>
+<body>
+
+<h1>How do I cross-match star catalogues measured at different epochs?</h1>
+
+<p><strong>Matching two catalogues by raw position only works if
+both were measured at the same time. They usually were not: a star
+with a proper motion of 400 mas/yr sits ~6 arcsec away from its
+year-2000 position by 2016, far outside a normal 1–2 arcsec match
+radius.</strong> The usual matchers treat the sky as frozen, so
+movers silently mismatch or vanish.</p>
+
+<p><a href="https://github.com/RakTikoo/epochmatch">epochmatch</a>
+propagates both catalogues to one shared epoch before matching, and
+tells you plainly which pairs matched, which did not, and which were
+too close to call.</p>
+
+<h2>How a pair is decided</h2>
+
+<p>Both catalogues are propagated to the common epoch (Astropy
+<code>apply_space_motion</code>). For each A row, all B rows inside
+<code>--radius</code> are candidates:</p>
+
+<table>
+  <tr><th>Candidates</th><th>Result</th></tr>
+  <tr><td>Exactly one</td><td><strong>Matched</strong> — unless another A row claims the same B row, in which case all of those pairs are ambiguous.</td></tr>
+  <tr><td>Two or more</td><td><strong>Ambiguous</strong> — every candidate pair is listed, with the reason, instead of a guessed match.</td></tr>
+  <tr><td>None</td><td><strong>Unmatched</strong>.</td></tr>
+</table>
+
+<p>All outputs are CSV: a matched file, one unmatched file per side,
+and an ambiguous file with one row per candidate pair, with
+separation and reason.</p>
+
+<h2>Install</h2>
+
+<pre><code>pip install epochmatch</code></pre>
+
+<p>Needs Python 3.10+; depends on Astropy, NumPy and SciPy. Other
+routes — from source, a release wheel, pipx, uv, Homebrew, Scoop —
+are in the
+<a href="https://github.com/RakTikoo/epochmatch">repository</a>.</p>
+
+<p>The shipped demo — 6 stars at epoch 2000.0 against the same field
+at epoch 2015.5, matched at 2016.0:</p>
+
+<pre><code>$ epochmatch examples/cat_a.csv examples/cat_b.fits \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --radius 2.0 --id-a id --id-b id --out demo_result
+Matched: 4
+Ambiguous: 3
+Unmatched in A: 1
+Unmatched in B: 1
+Wrote: demo_result_matched.csv, demo_result_unmatched_a.csv, demo_result_unmatched_b.csv, demo_result_ambiguous.csv</code></pre>
+
+<h2>Guides</h2>
+
+<ul>
+  <li><a href="cross-match-star-catalogues-from-different-epochs.html">How to cross-match star catalogues from different epochs</a> — the full demo walk-through, the general command, column and flag rules, and how S3 ends up ambiguous, with the real output.</li>
+  <li><a href="numbers.html">Measured results</a> — the test count and the demo counts, taken from the repository README.</li>
+</ul>
+
+<h2>What this is not</h2>
+
+<p>Stated plainly, epochmatch does <strong>not</strong>:</p>
+
+<ul>
+  <li><strong>Use parallax or radial velocity.</strong> Directions only: propagation uses proper motions. For very nearby, very fast stars over very long baselines, a full space-motion treatment with measured parallaxes would be more accurate.</li>
+  <li><strong>Convert units.</strong> Units are fixed by convention — degrees and mas/yr, with the <code>pm_ra_cosdec</code> convention for proper motion. Convert your columns first if they differ; there are no unit-conversion flags.</li>
+  <li><strong>Resolve close pairs probabilistically.</strong> Ambiguity is positional only — no probabilistic or magnitude-aware matching (no NWAY-style Bayesian cross-match); close pairs are reported, not resolved.</li>
+  <li><strong>Handle billion-row surveys.</strong> Matching is a KD-tree over both catalogues in memory — comfortable for thousands to millions of rows, not a Gaia-scale join. For that, the README points to a partitioned tool such as LSDB.</li>
+  <li><strong>Hide a missing proper-motion column.</strong> If a catalogue has no proper-motion columns, its positions are matched as-is and a clear warning is printed — the match for that side is static, and the summary never hides that. Rows with missing or non-finite coordinates or proper motions cannot match; they are counted in a warning and reported as unmatched.</li>
+</ul>
+
+<p>The full limits list is in the
+<a href="https://github.com/RakTikoo/epochmatch">repository README</a>.</p>
+
+<footer>
+  <p><a href="https://github.com/RakTikoo/epochmatch">epochmatch by RakTikoo</a> — free and open source (MIT)</p>
+</footer>
+
+</body>
+</html>

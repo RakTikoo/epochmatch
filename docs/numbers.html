@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measured results — epochmatch by RakTikoo</title>
+<meta name="description" content="epochmatch's own numbers, taken from the repository README on 2026-12-22: 24 tests, and the shipped demo's 4 matched, 3 ambiguous and 1 unmatched per side; version 0.1.0.">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+  pre { background: #f6f6f6; padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.7rem; text-align: left; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.9rem; color: #555; }
+  a { color: #0b5cad; }
+</style>
+</head>
+<body>
+
+<h1>Measured results</h1>
+
+<p>These are epochmatch's own numbers, taken from the
+<a href="https://github.com/RakTikoo/epochmatch">repository</a>
+README on 2026-12-22 (epochmatch 0.1.0). The README states few
+numbers, so this page is short rather than padded.</p>
+
+<h2>The test suite</h2>
+
+<table>
+  <tr><th>Measure</th><th>Count</th></tr>
+  <tr><td>Tests</td><td>24</td></tr>
+  <tr><td>Version the README's release links point to</td><td>0.1.0</td></tr>
+</table>
+
+<pre><code>$ python3 run_tests.py</code></pre>
+
+<p>Per the README, the 24 tests include: proper-motion stars a
+static match provably misses but epochmatch recovers; zero-motion
+agreement with a plain <code>SkyCoord</code> match; ambiguous pairs;
+missing proper-motion columns; empty catalogues; NaN coordinates;
+duplicate positions; radius 0; CLI error handling (one clean line,
+no traceback); and the adversarial regressions from the repository's
+REVIEW.md — NaN/masked proper motions, masked coordinates,
+non-finite radius and epochs, a pair exactly at the radius, radii
+above 180 degrees, a B row claimed by both an ambiguous and a
+single-candidate A row, and out-of-range Dec.</p>
+
+<h2>The shipped demo</h2>
+
+<table>
+  <tr><th>Demo outcome</th><th>Count</th></tr>
+  <tr><td>Stars in catalogue A (epoch 2000.0)</td><td>6</td></tr>
+  <tr><td>Matched</td><td>4</td></tr>
+  <tr><td>Ambiguous</td><td>3</td></tr>
+  <tr><td>Unmatched in A</td><td>1</td></tr>
+  <tr><td>Unmatched in B</td><td>1</td></tr>
+</table>
+
+<p>Catalogue B (epoch 2015.5) holds five of the six stars moved by
+their proper motions, one star missing, one extra star, and two
+extra stars planted close to S3; matching at the common epoch
+2016.0 with a 2.0 arcsec radius gives the counts above, with all
+four matched pairs at 0.0 arcsec separation in the README's matched
+output. S3, which moved ~6 arcsec between the epochs, contributes
+all 3 ambiguous pairs.</p>
+
+<h2>What is not measured</h2>
+
+<ul>
+  <li><strong>No survey-scale performance is claimed.</strong> The README describes the in-memory KD-tree matching as comfortable for thousands to millions of rows and not a Gaia-scale join; no timing benchmark is reported.</li>
+  <li><strong>The demo is a small planted example.</strong> Its 6-star field is built to show each outcome — matched, ambiguous, unmatched on both sides — not to measure accuracy on a real survey.</li>
+  <li><strong>One number in the README is a scale check, not a result.</strong> A constant-angular-rate approximation differs from the exact linear space-motion propagation by ~0.3 arcsec at |pm| ≈ 100,000 mas/yr over a 16-year baseline — but no known star moves that fast (Barnard's star, the fastest, is ~10,300 mas/yr, where the difference is ~0.003 arcsec), so the README states this does not affect real catalogues.</li>
+</ul>
+
+<footer>
+  <p><a href="https://github.com/RakTikoo/epochmatch">epochmatch by RakTikoo</a> — free and open source (MIT)</p>
+</footer>
+
+</body>
+</html>

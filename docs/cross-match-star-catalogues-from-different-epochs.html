@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to cross-match star catalogues from different epochs — epochmatch by RakTikoo</title>
+<meta name="description" content="How to cross-match two star catalogues measured at different epochs with epochmatch by RakTikoo: propagate both to a common epoch with proper motions, match within a radius, and read the matched, unmatched and ambiguous files. Worked example with real output.">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+  pre { background: #f6f6f6; padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.7rem; text-align: left; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.9rem; color: #555; }
+  a { color: #0b5cad; }
+</style>
+</head>
+<body>
+
+<h1>How to cross-match star catalogues from different epochs</h1>
+
+<p>The cross-match problem is not the matching — it is the clock. A
+star with a proper motion of 400 mas/yr sits ~6 arcsec away from its
+year-2000 position by 2016, far outside a normal 1–2 arcsec match
+radius, so a matcher that treats the sky as frozen silently
+mismatches or loses it. This page is the procedure with
+<a href="https://github.com/RakTikoo/epochmatch">epochmatch by
+RakTikoo</a> as the worked example: propagate both catalogues to one
+shared epoch first, then match, and read back plainly which pairs
+matched, which did not, and which were too close to call.</p>
+
+<h2>1. Install epochmatch</h2>
+
+<pre><code>$ pip install epochmatch</code></pre>
+
+<p>(Python 3.10+; Astropy, NumPy and SciPy. From source:
+<code>pip install git+https://github.com/RakTikoo/epochmatch</code>.)</p>
+
+<h2>2. Run the shipped demo</h2>
+
+<p><code>examples/cat_a.csv</code> holds 6 stars at epoch 2000.0.
+<code>examples/cat_b.fits</code> holds the same field at epoch
+2015.5: five of the stars (moved by their proper motions), one star
+missing, one extra star, and two extra stars planted close to S3.</p>
+
+<pre><code>$ epochmatch examples/cat_a.csv examples/cat_b.fits \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --radius 2.0 --id-a id --id-b id --out demo_result
+Matched: 4
+Ambiguous: 3
+Unmatched in A: 1
+Unmatched in B: 1
+Wrote: demo_result_matched.csv, demo_result_unmatched_a.csv, demo_result_unmatched_b.csv, demo_result_ambiguous.csv</code></pre>
+
+<p><code>demo_result_matched.csv</code> (S3 is not here — see
+below):</p>
+
+<pre><code>id_a,id_b,sep_arcsec,a_ra,a_dec,a_pmra,a_pmdec,b_ra,b_dec,b_pmra,b_pmdec
+S1,S1,0.0,150.0,20.0,120.0,-50.0,150.00054982443052,19.99978472137435,120.0,-50.0
+S2,S2,0.0,150.05,20.04,-80.0,90.0,150.04963335572077,20.040387499622337,-80.0,90.0
+S4,S4,0.0,150.15,20.12,40.0,10.0,150.15018341533047,20.120043055460734,40.0,10.0
+S5,S5,0.0,150.2,20.16,-200.0,150.0,150.19908268497232,20.16064583095752,-200.0,150.0</code></pre>
+
+<p>S3 moved ~6 arcsec between the epochs, and at the common epoch it
+has three B rows within the radius (its true counterpart plus the
+two planted neighbours), so all three pairs land in
+<code>demo_result_ambiguous.csv</code> with the reason
+<code>multiple_candidates_within_radius</code> instead of a guessed
+match. S6 is in <code>demo_result_unmatched_a.csv</code>; the extra
+star X1 is in <code>demo_result_unmatched_b.csv</code>.</p>
+
+<h2>3. Match your own catalogues</h2>
+
+<pre><code>$ epochmatch A.csv B.fits --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 --radius 2.0 --out result</code></pre>
+
+<ul>
+  <li>Inputs can be CSV, VOTable or FITS tables (anything <code>astropy.table</code> reads), mixed freely.</li>
+  <li>Columns: <code>ra</code>, <code>dec</code> in degrees; <code>pmra</code>, <code>pmdec</code> in mas/yr, using the <code>pm_ra_cosdec</code> convention (as in Gaia). Rename any of them with <code>--ra-col</code>, <code>--dec-col</code>, <code>--pmra-col</code>, <code>--pmdec-col</code>.</li>
+  <li><code>--id-a</code> / <code>--id-b</code> name an ID column per catalogue. Without one, the ID is the row number (0-based). Repeated IDs in a named column produce one warning per catalogue; matching is unchanged.</li>
+  <li><code>--to-epoch</code> defaults to the later of the two epochs.</li>
+  <li><code>--propagated-columns</code> adds the propagated position of each side at the common epoch to the matched output. Default behaviour is unchanged when the flag is omitted.</li>
+  <li>If a catalogue has no proper-motion columns, its positions are matched as-is and a clear warning is printed. Rows with missing or non-finite coordinates or proper motions cannot match; they are counted in a warning and reported as unmatched.</li>
+</ul>
+
+<table>
+  <tr><th>File</th><th>Contents</th></tr>
+  <tr><td><code>&lt;out&gt;_matched.csv</code></td><td><code>id_a</code>, <code>id_b</code>, <code>sep_arcsec</code> (at the common epoch), plus both rows' coordinate and proper-motion columns</td></tr>
+  <tr><td><code>&lt;out&gt;_unmatched_a.csv</code> / <code>&lt;out&gt;_unmatched_b.csv</code></td><td>Rows with no candidate, with their coordinates</td></tr>
+  <tr><td><code>&lt;out&gt;_ambiguous.csv</code></td><td>One row per candidate pair, with separation and reason</td></tr>
+</table>
+
+<h2>Honest limits</h2>
+
+<p>Propagation uses proper motions only — no parallax or radial
+velocity — and ambiguity is positional only, with no probabilistic
+or magnitude-aware matching. Units are fixed by convention (degrees
+and mas/yr); convert differing columns first. Matching is an
+in-memory KD-tree, comfortable for thousands to millions of rows,
+not a Gaia-scale join, and dense fields grow quadratically in the
+ambiguous output (epochmatch warns before writing when that output
+exceeds 100,000 candidate pairs). The full limits list is on the
+<a href="index.html">index page</a> and in the
+<a href="https://github.com/RakTikoo/epochmatch">repository</a>; the
+test numbers behind this page are on the
+<a href="numbers.html">measured results</a> page.</p>
+
+<footer>
+  <p><a href="https://github.com/RakTikoo/epochmatch">epochmatch by RakTikoo</a> — free and open source (MIT)</p>
+</footer>
+
+</body>
+</html>
