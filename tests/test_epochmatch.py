@@ -432,6 +432,103 @@ class TestAdversarialRegressions(unittest.TestCase):
                             for w in result.warnings))
 
 
+class TestUnmatchedReason(unittest.TestCase):
+    """The unmatched outputs carry a reason column: a row that could
+    never match is not the same as one that had no counterpart."""
+
+    def test_worked_example_reasons(self):
+        a = make_table(["Good1", "Bad1", "Lonely1"],
+                       [10.0, np.nan, 30.0],
+                       [20.0, 20.0, 40.0],
+                       pmra=[0.0, 0.0, 0.0], pmdec=[0.0, 0.0, 0.0])
+        b = make_table(["Good1"], [10.0], [20.0],
+                       pmra=[0.0], pmdec=[0.0])
+        result = match_tables(a, b, epoch_a=2000.0, epoch_b=2000.0,
+                              to_epoch=2000.0, radius_arcsec=2.0,
+                              id_a="id", id_b="id")
+        self.assertEqual(len(result.matched), 1)
+        self.assertIn("reason", result.unmatched_a.colnames)
+        reasons = {r["id_a"]: r["reason"] for r in result.unmatched_a}
+        self.assertEqual(reasons, {"Bad1": "missing_or_nonfinite_values",
+                                   "Lonely1": "no_candidate_within_radius"})
+
+    def test_missing_proper_motion_is_missing_values(self):
+        a = make_table(["a"], [10.0], [30.0], pmra=[np.nan], pmdec=[0.0])
+        b = make_table(["b"], [50.0], [30.0], pmra=[0.0], pmdec=[0.0])
+        result = match_tables(a, b, epoch_a=2000.0, epoch_b=2000.0,
+                              to_epoch=2000.0, radius_arcsec=2.0,
+                              id_a="id", id_b="id")
+        self.assertEqual([r["reason"] for r in result.unmatched_a],
+                         ["missing_or_nonfinite_values"])
+        self.assertEqual([r["reason"] for r in result.unmatched_b],
+                         ["no_candidate_within_radius"])
+
+    def test_reasons_on_b_side(self):
+        a = make_table(["a"], [10.0], [30.0], pmra=[0.0], pmdec=[0.0])
+        b = make_table(["BadB", "LonelyB"], [np.nan, 60.0],
+                       [30.0, 30.0], pmra=[0.0, 0.0], pmdec=[0.0, 0.0])
+        result = match_tables(a, b, epoch_a=2000.0, epoch_b=2000.0,
+                              to_epoch=2000.0, radius_arcsec=2.0,
+                              id_a="id", id_b="id")
+        self.assertIn("reason", result.unmatched_b.colnames)
+        reasons = {r["id_b"]: r["reason"] for r in result.unmatched_b}
+        self.assertEqual(reasons, {"BadB": "missing_or_nonfinite_values",
+                                   "LonelyB": "no_candidate_within_radius"})
+
+    def test_empty_unmatched_output_still_has_reason_column(self):
+        a = make_table(["a"], [10.0], [30.0], pmra=[0.0], pmdec=[0.0])
+        b = make_table(["b"], [10.0], [30.0], pmra=[0.0], pmdec=[0.0])
+        result = match_tables(a, b, epoch_a=2000.0, epoch_b=2000.0,
+                              to_epoch=2000.0, radius_arcsec=2.0,
+                              id_a="id", id_b="id")
+        self.assertEqual(len(result.unmatched_a), 0)
+        self.assertEqual(len(result.unmatched_b), 0)
+        self.assertIn("reason", result.unmatched_a.colnames)
+        self.assertIn("reason", result.unmatched_b.colnames)
+
+    def test_cli_writes_reason_column(self):
+        with tempfile.TemporaryDirectory() as d:
+            pa = os.path.join(d, "a.csv")
+            pb = os.path.join(d, "b.csv")
+            with open(pa, "w") as f:
+                f.write("id,ra,dec,pmra,pmdec\n"
+                        "Good1,10.0,20.0,0.0,0.0\n"
+                        "Bad1,,20.0,0.0,0.0\n"
+                        "Lonely1,30.0,40.0,0.0,0.0\n")
+            with open(pb, "w") as f:
+                f.write("id,ra,dec,pmra,pmdec\nGood1,10.0,20.0,0.0,0.0\n")
+            out_prefix = os.path.join(d, "res")
+            code, _, _ = self._run_cli(
+                [pa, pb, "--epoch-a", "2000", "--epoch-b", "2000",
+                 "--id-a", "id", "--id-b", "id", "--out", out_prefix])
+            self.assertEqual(code, 0)
+            unmatched_a = Table.read(f"{out_prefix}_unmatched_a.csv")
+            unmatched_b = Table.read(f"{out_prefix}_unmatched_b.csv")
+        self.assertIn("reason", unmatched_a.colnames)
+        self.assertIn("reason", unmatched_b.colnames)
+        self.assertEqual(sorted(unmatched_a["reason"]),
+                         ["missing_or_nonfinite_values",
+                          "no_candidate_within_radius"])
+
+    def test_matched_columns_unchanged(self):
+        a = make_table(["a"], [10.0], [30.0], pmra=[0.0], pmdec=[0.0])
+        b = make_table(["b"], [10.0], [30.0], pmra=[0.0], pmdec=[0.0])
+        result = match_tables(a, b, epoch_a=2000.0, epoch_b=2000.0,
+                              to_epoch=2000.0, radius_arcsec=2.0,
+                              id_a="id", id_b="id")
+        self.assertEqual(
+            result.matched.colnames,
+            ["id_a", "id_b", "sep_arcsec",
+             "a_ra", "a_dec", "a_pmra", "a_pmdec",
+             "b_ra", "b_dec", "b_pmra", "b_pmdec"])
+
+    def _run_cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli_main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+
 if __name__ == "__main__":
     unittest.main()
 
