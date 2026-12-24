@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 import numpy as np
 from astropy.coordinates import SkyCoord
@@ -306,6 +307,42 @@ class TestCliErrors(unittest.TestCase):
                          "ambiguous"):
                 self.assertTrue(
                     os.path.isfile(f"{out_prefix}_{kind}.csv"), kind)
+
+
+class TestWorkedExample(unittest.TestCase):
+    def test_votable_example_matches_fits(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        fits = Table.read(examples / "cat_b.fits")
+        votable = Table.read(examples / "cat_b.vot")
+        self.assertEqual(votable.colnames, fits.colnames)
+        for column in fits.colnames:
+            self.assertEqual(list(votable[column]), list(fits[column]), column)
+
+        with tempfile.TemporaryDirectory() as d:
+            for extension in ("fits", "vot"):
+                prefix = Path(d) / extension
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    code = cli_main([
+                        str(examples / "cat_a.csv"),
+                        str(examples / f"cat_b.{extension}"),
+                        "--epoch-a", "2000.0", "--epoch-b", "2015.5",
+                        "--to-epoch", "2016.0", "--radius", "2.0",
+                        "--id-a", "id", "--id-b", "id", "--out", str(prefix),
+                    ])
+                self.assertEqual(code, 0, err.getvalue())
+                self.assertEqual(out.getvalue().splitlines()[:4], [
+                    "Matched: 4", "Ambiguous: 3",
+                    "Unmatched in A: 1", "Unmatched in B: 1",
+                ])
+
+            for kind in ("matched", "unmatched_a", "unmatched_b", "ambiguous"):
+                fits_output = Path(d) / f"fits_{kind}.csv"
+                vot_output = Path(d) / f"vot_{kind}.csv"
+                self.assertEqual(vot_output.read_bytes(),
+                                 fits_output.read_bytes(), kind)
+                if kind.startswith("unmatched"):
+                    self.assertIn("reason", Table.read(vot_output).colnames)
 
 
 class TestAdversarialRegressions(unittest.TestCase):

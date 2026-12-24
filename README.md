@@ -38,6 +38,16 @@ S5,S5,0.0,150.2,20.16,-200.0,150.0,150.19908268497232,20.16064583095752,-200.0,1
 
 S3 moved ~6 arcsec between the epochs, and at the common epoch it has three B rows within the radius (its true counterpart plus the two planted neighbours), so all three pairs land in `demo_result_ambiguous.csv` with the reason `multiple_candidates_within_radius` instead of a guessed match. S6 is in `demo_result_unmatched_a.csv`; the extra star X1 is in `demo_result_unmatched_b.csv`.
 
+For the same demo using VOTable rather than FITS, replace the second catalogue with the equivalent `examples/cat_b.vot`:
+
+```console
+$ epochmatch examples/cat_a.csv examples/cat_b.vot \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --radius 2.0 --id-a id --id-b id --out demo_result_vot
+```
+
+The four output CSVs contain identical results. Regenerate the VOTable from the FITS example with `python examples/make_votable_example.py`.
+
 ## Install
 
 ```console

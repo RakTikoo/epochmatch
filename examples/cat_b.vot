@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 8.0.3
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <TABLE>
+   <FIELD ID="id" arraysize="2" datatype="char" name="id"/>
+   <FIELD ID="ra" datatype="double" name="ra"/>
+   <FIELD ID="dec" datatype="double" name="dec"/>
+   <FIELD ID="pmra" datatype="double" name="pmra"/>
+   <FIELD ID="pmdec" datatype="double" name="pmdec"/>
+   <DATA>
+    <TABLEDATA>
+     <TR>
+      <TD>S1</TD>
+      <TD>150.00054982443052</TD>
+      <TD>19.99978472137435</TD>
+      <TD>120</TD>
+      <TD>-50</TD>
+     </TR>
+     <TR>
+      <TD>S2</TD>
+      <TD>150.04963335572077</TD>
+      <TD>20.040387499622337</TD>
+      <TD>-80</TD>
+      <TD>90</TD>
+     </TR>
+     <TR>
+      <TD>S3</TD>
+      <TD>150.10137525375816</TD>
+      <TD>20.078923605789267</TD>
+      <TD>300</TD>
+      <TD>-250</TD>
+     </TR>
+     <TR>
+      <TD>S4</TD>
+      <TD>150.15018341533047</TD>
+      <TD>20.120043055460734</TD>
+      <TD>40</TD>
+      <TD>10</TD>
+     </TR>
+     <TR>
+      <TD>S5</TD>
+      <TD>150.19908268497232</TD>
+      <TD>20.16064583095752</TD>
+      <TD>-200</TD>
+      <TD>150</TD>
+     </TR>
+     <TR>
+      <TD>D1</TD>
+      <TD>150.1016418386903</TD>
+      <TD>20.07888888321817</TD>
+      <TD>0</TD>
+      <TD>0</TD>
+     </TR>
+     <TR>
+      <TD>D2</TD>
+      <TD>150.10119739424587</TD>
+      <TD>20.079111105440393</TD>
+      <TD>0</TD>
+      <TD>0</TD>
+     </TR>
+     <TR>
+      <TD>X1</TD>
+      <TD>151</TD>
+      <TD>21</TD>
+      <TD>10</TD>
+      <TD>-10</TD>
+     </TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>
