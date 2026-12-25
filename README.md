@@ -96,6 +96,7 @@ $ epochmatch A.csv B.fits --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 --
 
 - Inputs can be CSV, VOTable or FITS tables (anything `astropy.table` reads), mixed freely.
 - Columns: `ra`, `dec` in degrees; `pmra`, `pmdec` in mas/yr, using the `pm_ra_cosdec` convention (as in Gaia). Rename any of them with `--ra-col`, `--dec-col`, `--pmra-col`, `--pmdec-col`.
+- If `ra` / `dec` hold text, sexagesimal values are accepted (`05:35:17.3`, `-05:23:28`), with RA read in hours and Dec in degrees; they are converted to degrees before propagation. Numeric columns follow the same path as before.
 - `--id-a` / `--id-b` name an ID column per catalogue. Without one, the ID is the row number (0-based).
 - Repeated IDs in a named column produce one warning per catalogue. Each occurrence after the first counts as a duplicate. Matching is unchanged.
 - `--propagated-columns` adds the propagated position of each side at the common epoch to the matched output (`ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg`, `dec_b_prop_deg`). Default behaviour is unchanged when the flag is omitted.
@@ -126,7 +127,7 @@ All CSV, written next to wherever you run the command:
 Honest list:
 
 - **Directions only.** Propagation uses proper motions; parallax and radial velocity are not used (an assumed distance cancels out of the propagated direction when radial velocity is zero). For very nearby, very fast stars over very long baselines, a full space-motion treatment with measured parallaxes would be more accurate.
-- **Units are fixed by convention:** degrees and mas/yr. There are no unit-conversion flags; convert your columns first if they differ.
+- **Units are fixed by convention:** degrees and mas/yr; sexagesimal `ra` / `dec` text is read as hours / degrees and converted. There are no unit-conversion flags; convert columns in other units first if they differ.
 - **The proper-motion convention is `pm_ra_cosdec`** (the RA motion already includes the cos(Dec) factor), matching Gaia and most modern catalogues.
 - **Ambiguity is positional only.** epochmatch does not do probabilistic or magnitude-aware matching (no NWAY-style Bayesian cross-match); close pairs are reported, not resolved.
 - **Not built for billion-row surveys.** Matching is a KD-tree over both catalogues in memory — comfortable for thousands to millions of rows, not a Gaia-scale join. For that, use a partitioned tool such as LSDB.

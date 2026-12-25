@@ -309,6 +309,94 @@ class TestCliErrors(unittest.TestCase):
                     os.path.isfile(f"{out_prefix}_{kind}.csv"), kind)
 
 
+class TestSexagesimalCoordinates(unittest.TestCase):
+    """Catalogue coordinates written as sexagesimal text."""
+
+    def _numeric_catalogue(self):
+        return make_table(["n"], [150.0], [-20.0])
+
+    def _text_catalogue(self):
+        table = Table()
+        table["id"] = ["s"]
+        table["ra"] = ["10:00:00"]
+        table["dec"] = ["-20:00:00"]
+        return table
+
+    def test_string_side_a_matches_numeric_row(self):
+        result = match_tables(
+            self._text_catalogue(), self._numeric_catalogue(),
+            epoch_a=2000.0, epoch_b=2000.0, to_epoch=2000.0,
+            radius_arcsec=2.0, id_a="id", id_b="id")
+        self.assertEqual(len(result.matched), 1)
+        self.assertEqual(result.matched["sep_arcsec"][0], 0.0)
+        self.assertAlmostEqual(result.matched["a_ra"][0], 150.0, places=10)
+        self.assertAlmostEqual(result.matched["a_dec"][0], -20.0, places=10)
+
+    def test_string_side_b_matches_numeric_row(self):
+        result = match_tables(
+            self._numeric_catalogue(), self._text_catalogue(),
+            epoch_a=2000.0, epoch_b=2000.0, to_epoch=2000.0,
+            radius_arcsec=2.0, id_a="id", id_b="id")
+        self.assertEqual(len(result.matched), 1)
+        self.assertEqual(result.matched["sep_arcsec"][0], 0.0)
+        self.assertAlmostEqual(result.matched["b_ra"][0], 150.0, places=10)
+        self.assertAlmostEqual(result.matched["b_dec"][0], -20.0, places=10)
+
+    def test_decimal_text_column_follows_numeric_path(self):
+        table = Table()
+        table["id"] = ["s"]
+        table["ra"] = ["150.0"]
+        table["dec"] = ["-20.0"]
+        result = match_tables(
+            table, self._numeric_catalogue(),
+            epoch_a=2000.0, epoch_b=2000.0, to_epoch=2000.0,
+            radius_arcsec=2.0, id_a="id", id_b="id")
+        self.assertEqual(len(result.matched), 1)
+        self.assertEqual(result.matched["a_ra"][0], 150.0)
+        self.assertEqual(result.matched["a_dec"][0], -20.0)
+
+    def test_masked_string_coordinate_is_missing_not_phantom(self):
+        from astropy.table import MaskedColumn
+        table = self._text_catalogue()
+        table["ra"] = MaskedColumn(["10:00:00"], mask=[True])
+        result = match_tables(
+            table, self._numeric_catalogue(),
+            epoch_a=2000.0, epoch_b=2000.0, to_epoch=2000.0,
+            radius_arcsec=2.0, id_a="id", id_b="id")
+        self.assertEqual(len(result.matched), 0)
+        self.assertEqual(len(result.unmatched_a), 1)
+
+    def test_out_of_range_sexagesimal_dec_is_a_clean_error(self):
+        from epochmatch.core import EpochMatchError
+        table = self._text_catalogue()
+        table["dec"] = ["-91:00:00"]
+        with self.assertRaises(EpochMatchError):
+            match_tables(table, self._numeric_catalogue(),
+                         epoch_a=2000.0, epoch_b=2000.0, to_epoch=2000.0,
+                         radius_arcsec=2.0, id_a="id", id_b="id")
+
+    def test_unparseable_string_is_one_clean_error(self):
+        def run_cli(argv):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = cli_main(argv)
+            return code, err.getvalue()
+
+        with tempfile.TemporaryDirectory() as d:
+            pa = os.path.join(d, "a.csv")
+            pb = os.path.join(d, "b.csv")
+            with open(pa, "w") as f:
+                f.write("ra,dec\n10:00:00,-20:00:00\nnot-a-coord,-20:00:00\n")
+            with open(pb, "w") as f:
+                f.write("ra,dec\n150.0,-20.0\n")
+            code, err = run_cli(
+                [pa, pb, "--epoch-a", "2000", "--epoch-b", "2000"])
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertIn("could not parse RA column 'ra' at row 2", err)
+        self.assertNotIn("Traceback", err)
+
+
 class TestWorkedExample(unittest.TestCase):
     def test_votable_example_matches_fits(self):
         examples = Path(__file__).resolve().parents[1] / "examples"
