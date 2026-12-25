@@ -15,7 +15,7 @@ from collections import Counter
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import SkyCoord
+from astropy.coordinates import Angle, SkyCoord
 from astropy.table import MaskedColumn, Table
 from astropy.time import Time
 from scipy.spatial import cKDTree
@@ -46,6 +46,57 @@ def _float_column(table: Table, name: str) -> np.ndarray:
             arr = arr.copy()
             arr[mask] = np.nan
     return arr
+
+
+def _sexagesimal_column(table: Table, name: str, role: str, label: str,
+                        unit) -> np.ndarray:
+    """A text coordinate column parsed to degrees.
+
+    Sexagesimal strings are read with ``unit`` (hours for RA, degrees for
+    Dec); plain numbers written as text follow the numeric path.  Masked
+    or blank entries become NaN so the usual finiteness checks see them.
+    """
+    col = table[name]
+    if isinstance(col, MaskedColumn):
+        mask = np.ma.getmaskarray(col)
+    else:
+        mask = np.zeros(len(col), dtype=bool)
+    values = np.empty(len(col), dtype=float)
+    for i, value in enumerate(col):
+        if mask[i]:
+            values[i] = np.nan
+            continue
+        text = str(value).strip()
+        if not text:
+            values[i] = np.nan
+            continue
+        try:
+            number = float(text)
+        except ValueError:
+            try:
+                values[i] = Angle(text, unit=unit).to_value(u.deg)
+            except Exception:
+                raise EpochMatchError(
+                    f"catalogue {label}: could not parse {role} column "
+                    f"'{name}' at row {i + 1}: {text!r}"
+                )
+        else:
+            values[i] = number
+    return values
+
+
+def _coordinate_column(table: Table, name: str, role: str, label: str,
+                       unit) -> np.ndarray:
+    col = table[name]
+    if col.dtype.kind in ("O", "U", "S"):
+        return _sexagesimal_column(table, name, role, label, unit)
+    try:
+        return _float_column(table, name)
+    except (TypeError, ValueError):
+        raise EpochMatchError(
+            f"catalogue {label}: {role} column '{name}' must be numeric "
+            "degrees or a sexagesimal string"
+        )
 
 
 def load_catalogue(path: str) -> Table:
@@ -81,13 +132,8 @@ class Catalogue:
                 f"(has: {', '.join(table.colnames)})"
             )
 
-        try:
-            self.ra = _float_column(table, ra_col)
-            self.dec = _float_column(table, dec_col)
-        except (TypeError, ValueError):
-            raise EpochMatchError(
-                f"catalogue {label}: RA/Dec columns must be numeric degrees"
-            )
+        self.ra = _coordinate_column(table, ra_col, "RA", label, u.hourangle)
+        self.dec = _coordinate_column(table, dec_col, "Dec", label, u.deg)
 
         bad_dec = np.isfinite(self.dec) & (np.abs(self.dec) > 90.0)
         if bad_dec.any():
