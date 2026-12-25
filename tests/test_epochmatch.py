@@ -14,12 +14,12 @@ from pathlib import Path
 import numpy as np
 from astropy.coordinates import SkyCoord
 from astropy import units as u
-from astropy.table import Table
+from astropy.table import MaskedColumn, Table
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from epochmatch.cli import main as cli_main
-from epochmatch.core import match_tables, propagate_positions
+from epochmatch.core import EpochMatchError, match_tables, propagate_positions
 
 
 def make_table(ids, ra, dec, pmra=None, pmdec=None):
@@ -194,6 +194,129 @@ class TestAmbiguous(unittest.TestCase):
                          {"b1", "b2"})
         self.assertEqual(len(result.unmatched_a), 0)
         self.assertEqual(len(result.unmatched_b), 0)
+
+
+class TestMagnitudeAmbiguity(unittest.TestCase):
+    def setUp(self):
+        # Two disjoint ambiguous groups; the nearest candidate is not
+        # the closest in magnitude. Include matched and unmatched rows.
+        self.a = make_table(["a1", "a2", "a3", "a4"],
+                            [10., 20., 30., 40.], [0.] * 4)
+        self.a["g_mag"] = [12., 20., 15., 10.]
+        self.b = make_table(
+            ["b1", "b2", "b3", "b4", "b5", "b6"],
+            [10., 10. + 1./3600, 20., 20. + 1./3600, 30., 50.],
+            [0.] * 6)
+        self.b["G"] = [16., 12.5, 25., 19., 15., 20.]
+        self.kw = dict(epoch_a=2000., epoch_b=2000., to_epoch=2000.,
+                       radius_arcsec=2., id_a="id", id_b="id")
+
+    def rank(self):
+        return match_tables(self.a, self.b, **self.kw,
+                            mag_col_a="g_mag", mag_col_b="G")
+
+    def test_sort_each_group_without_resolving_matches(self):
+        baseline = match_tables(self.a, self.b, **self.kw)
+        result = self.rank()
+        self.assertEqual(list(baseline.ambiguous["id_b"]),
+                         ["b1", "b2", "b3", "b4"])
+        self.assertEqual(list(result.ambiguous["id_a"]),
+                         ["a1", "a1", "a2", "a2"])
+        self.assertEqual(list(result.ambiguous["id_b"]),
+                         ["b2", "b1", "b4", "b3"])
+        np.testing.assert_array_equal(result.ambiguous["mag_diff"],
+                                      [0.5, 4., 1., 5.])
+        self.assertEqual(set(map(tuple, baseline.ambiguous)),
+                         set(map(tuple, result.ambiguous[
+                             baseline.ambiguous.colnames])))
+        for name in ("matched", "unmatched_a", "unmatched_b"):
+            expected, actual = io.StringIO(), io.StringIO()
+            getattr(baseline, name).write(expected, format="ascii.csv")
+            getattr(result, name).write(actual, format="ascii.csv")
+            self.assertEqual(expected.getvalue(), actual.getvalue())
+        self.assertEqual(result.warnings, baseline.warnings)
+        self.assertNotIn("mag_diff", baseline.ambiguous.colnames)
+
+    def test_shared_candidate_stays_ambiguous_even_with_exact_magnitude(self):
+        # a2 has only b1 in range; a1 sees b1 and b2. Even a perfect
+        # magnitude match a2-b1 must not resolve their positional conflict.
+        self.a = make_table(["a1", "a2"], [10., 10. - 1.5/3600], [0., 0.])
+        self.a["g_mag"] = [10., 12.]
+        self.b = make_table(["b1", "b2"], [10., 10. + 1./3600], [0., 0.])
+        self.b["G"] = [12., 10.]
+        result = self.rank()
+        self.assertEqual(len(result.matched), 0)
+        self.assertEqual(list(result.ambiguous["id_a"]), ["a1", "a1", "a2"])
+        self.assertEqual(list(result.ambiguous["id_b"]), ["b2", "b1", "b1"])
+        self.assertEqual(list(result.ambiguous["reason"]), [
+            "multiple_candidates_within_radius",
+            "multiple_candidates_within_radius",
+            "b_row_claimed_by_multiple_a_rows"])
+        np.testing.assert_array_equal(result.ambiguous["mag_diff"], [0., 2., 0.])
+
+    def test_duplicate_ids_do_not_mix_groups(self):
+        self.a["id"] = ["repeat", "repeat", "a3", "a4"]
+        self.assertEqual(list(self.rank().ambiguous["id_b"]),
+                         ["b2", "b1", "b4", "b3"])
+
+    def test_missing_magnitudes_sort_last_and_ties_keep_position_order(self):
+        self.b.replace_column("G", MaskedColumn(
+            [12., 12., 19., 21., 15., 20.],
+            mask=[True, False, False, False, False, False]))
+        result = self.rank().ambiguous
+        self.assertEqual(list(result["id_b"]), ["b2", "b1", "b3", "b4"])
+        self.assertEqual(result["mag_diff"][0], 0.)
+        self.assertTrue(np.isnan(result["mag_diff"][1]))
+        np.testing.assert_array_equal(result["mag_diff"][2:], [1., 1.])
+        self.a["g_mag"][1] = np.inf
+        result = self.rank().ambiguous
+        self.assertEqual(list(result["id_b"]), ["b2", "b1", "b3", "b4"])
+        self.assertTrue(np.isnan(result["mag_diff"][2:]).all())
+
+    def test_empty_ambiguous_output_has_column(self):
+        self.b = self.b[[4, 5]]
+        result = self.rank()
+        self.assertEqual(len(result.ambiguous), 0)
+        self.assertIn("mag_diff", result.ambiguous.colnames)
+        self.assertEqual(len(result.matched), 1)
+
+    def test_invalid_magnitude_columns(self):
+        for left, right, msg in (
+            ("absent", "G", "catalogue A: missing magnitude column 'absent'"),
+            ("g_mag", "absent", "catalogue B: missing magnitude column 'absent'"),
+            ("g_mag", None, "both magnitude columns"),
+        ):
+            with self.subTest(left=left, right=right):
+                with self.assertRaisesRegex(EpochMatchError, msg):
+                    match_tables(self.a, self.b, **self.kw,
+                                 mag_col_a=left, mag_col_b=right)
+        self.b["G"] = ["bad"] * len(self.b)
+        with self.assertRaisesRegex(EpochMatchError, "magnitude column 'G'.*numeric"):
+            self.rank()
+
+    def test_cli_writes_sorted_candidates_and_reports_missing_column(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a_path, b_path = (Path(folder) / f"{side}.csv" for side in "ab")
+            self.a.write(a_path, format="ascii.csv")
+            self.b.write(b_path, format="ascii.csv")
+            prefix = str(Path(folder) / "result")
+            args = [str(a_path), str(b_path), "--epoch-a", "2000",
+                    "--epoch-b", "2000", "--id-a", "id", "--id-b", "id",
+                    "--out", prefix]
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                code = cli_main(args + ["--mag-col-a", "g_mag", "--mag-col-b", "G"])
+            self.assertEqual(code, 0)
+            table = Table.read(prefix + "_ambiguous.csv", format="ascii.csv")
+            self.assertEqual(list(table["id_b"]), ["b2", "b1", "b4", "b3"])
+            np.testing.assert_array_equal(table["mag_diff"], [0.5, 4., 1., 5.])
+            stderr = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                code = cli_main(args + ["--mag-col-a", "g_mag",
+                                        "--mag-col-b", "invalid"])
+            self.assertEqual(code, 2)
+            self.assertIn("catalogue B: missing magnitude column 'invalid'",
+                          stderr.getvalue())
+            self.assertNotIn("Traceback", stderr.getvalue())
 
 
 class TestMissingProperMotion(unittest.TestCase):
@@ -888,6 +1011,34 @@ class TestAmbiguousPropagatedColumns(unittest.TestCase):
                 [expected_a.ra.deg, expected_a.dec.deg,
                  expected_b.ra.deg, expected_b.dec.deg],
                 rtol=0, atol=1e-10)
+
+    def test_magnitude_order_keeps_propagated_positions_on_each_candidate(self):
+        self.a["mag"] = [1., 10., 15., 20., 30.]
+        self.b["mag"] = [14., 1., 10.5, 20., 30.]
+        kw = dict(self.kw, id_a="id", id_b="id",
+                  mag_col_a="mag", mag_col_b="mag")
+        plain = match_tables(self.a, self.b, **kw)
+        result = match_tables(self.a, self.b, **kw, include_propagated=True)
+        self.assertEqual(list(result.ambiguous["id_b"]), ["b2", "b1", "b1"])
+        self.assertEqual(list(result.ambiguous["mag_diff"]), [0.5, 4., 1.])
+        self.assertEqual(result.ambiguous.colnames,
+                         self.base_columns + self.columns + ["mag_diff"])
+        self.assertEqual(list(map(tuple, result.ambiguous[plain.ambiguous.colnames])),
+                         list(map(tuple, plain.ambiguous)))
+        for row in result.ambiguous:
+            ai = list(self.a["id"]).index(row["id_a"])
+            bi = list(self.b["id"]).index(row["id_b"])
+            expected_a = self.reference_position(self.a, ai, 2000., 2016.)
+            expected_b = self.reference_position(self.b, bi, 2015.5, 2016.)
+            np.testing.assert_allclose(
+                [row[name] for name in self.columns],
+                [expected_a.ra.deg, expected_a.dec.deg,
+                 expected_b.ra.deg, expected_b.dec.deg],
+                rtol=0, atol=1e-10)
+        empty = match_tables(self.a[[3]], self.b[[3]], **kw,
+                             include_propagated=True).ambiguous
+        self.assertEqual(empty.colnames, result.ambiguous.colnames)
+        self.assertEqual(len(empty), 0)
 
     def test_duplicate_display_ids_keep_candidate_row_positions(self):
         expected = match_tables(self.a, self.b, **self.kw,

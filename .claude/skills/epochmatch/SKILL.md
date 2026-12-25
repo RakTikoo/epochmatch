@@ -47,6 +47,11 @@ epochmatch catalogue_a.csv catalogue_b.fits --epoch-a 2000.0 --epoch-b 2015.5 --
   with a warning. A missing named column is an error.
 - `--propagated-columns` adds each side's propagated position at the common
   epoch to the matched and ambiguous outputs.
+- Both `--mag-col-a` and `--mag-col-b` name comparable magnitude columns.
+  They add `mag_diff` (absolute magnitude difference) to the ambiguous
+  output and sort each A row's candidates smallest first. Ties keep
+  positional order; missing/non-finite differences are NaN and last.
+  Omit both for unchanged output.
 
 ## Reading the results
 
@@ -81,7 +86,8 @@ or proper motions are counted in a warning and reported as unmatched.
 - Units are fixed by convention: degrees and mas/yr, pm_ra_cosdec. There
   are no unit-conversion flags; convert columns first if they differ.
 - Ambiguity is positional only — no probabilistic or magnitude-aware
-  matching.
+  matching. Optional magnitude ordering only ranks the reported candidate
+  pairs, never chooses a match.
 - Not built for billion-row surveys: matching is an in-memory KD-tree,
   comfortable for thousands to millions of rows, not a Gaia-scale join.
 - In dense fields the ambiguous file grows quadratically (N×N candidate
