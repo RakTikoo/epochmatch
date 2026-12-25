@@ -99,6 +99,7 @@ $ epochmatch A.csv B.fits --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 --
 - If `ra` / `dec` hold text, sexagesimal values are accepted (`05:35:17.3`, `-05:23:28`), with RA read in hours and Dec in degrees; they are converted to degrees before propagation. Numeric columns follow the same path as before.
 - `--id-a` / `--id-b` name an ID column per catalogue. Without one, the ID is the row number (0-based).
 - Repeated IDs in a named column produce one warning per catalogue. Each occurrence after the first counts as a duplicate. Matching is unchanged.
+- `--parallax-a` / `--parallax-b` optionally name a parallax column in mas on either side independently. Finite positive values supply a distance (1/parallax in kpc) for Astropy space-motion propagation; masked, missing, non-numeric or nonpositive values fall back to the direction-only path and are counted in a warning. Missing named columns are errors.
 - `--propagated-columns` adds the propagated position of each side at the common epoch to the matched output (`ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg`, `dec_b_prop_deg`). Default behaviour is unchanged when the flag is omitted.
 - `--to-epoch` defaults to the later of the two epochs.
 - If a catalogue has no proper-motion columns, its positions are matched as-is and a clear warning is printed — the match for that side is static, and the summary never hides that.
@@ -126,7 +127,7 @@ All CSV, written next to wherever you run the command:
 
 Honest list:
 
-- **Directions only.** Propagation uses proper motions; parallax and radial velocity are not used (an assumed distance cancels out of the propagated direction when radial velocity is zero). For very nearby, very fast stars over very long baselines, a full space-motion treatment with measured parallaxes would be more accurate.
+- **Directions by default; optional distance.** Without parallax flags (or for unusable parallax rows), propagation uses proper motions and an assumed distance. With a usable named parallax, it uses the measured distance in Astropy. Radial velocity is still assumed zero: distance alone cancels out of the propagated direction under that assumption, so these flags do not correct perspective acceleration from a nonzero radial velocity. For very nearby, very fast stars over long baselines, measured radial velocities would be needed to model that effect.
 - **Units are fixed by convention:** degrees and mas/yr; sexagesimal `ra` / `dec` text is read as hours / degrees and converted. There are no unit-conversion flags; convert columns in other units first if they differ.
 - **The proper-motion convention is `pm_ra_cosdec`** (the RA motion already includes the cos(Dec) factor), matching Gaia and most modern catalogues.
 - **Ambiguity is positional only.** epochmatch does not do probabilistic or magnitude-aware matching (no NWAY-style Bayesian cross-match); close pairs are reported, not resolved.
