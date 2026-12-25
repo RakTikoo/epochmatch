@@ -39,6 +39,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "(pm_ra_cosdec convention)")
     p.add_argument("--pmdec-col", default="pmdec",
                    help="proper-motion column in Dec, mas/yr")
+    p.add_argument("--parallax-a", default=None,
+                   help="optional parallax column in catalogue A, mas")
+    p.add_argument("--parallax-b", default=None,
+                   help="optional parallax column in catalogue B, mas")
     p.add_argument("--id-a", default=None,
                    help="ID column in catalogue A (default: row number)")
     p.add_argument("--id-b", default=None,
@@ -70,6 +74,7 @@ def main(argv=None) -> int:
             ra_col=args.ra_col, dec_col=args.dec_col,
             pmra_col=args.pmra_col, pmdec_col=args.pmdec_col,
             id_a=args.id_a, id_b=args.id_b,
+            parallax_a=args.parallax_a, parallax_b=args.parallax_b,
             include_propagated=args.propagated_columns,
             mag_col_a=args.mag_col_a, mag_col_b=args.mag_col_b)
 

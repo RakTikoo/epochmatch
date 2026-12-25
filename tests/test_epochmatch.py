@@ -837,3 +837,103 @@ class TestPropagatedColumns(unittest.TestCase):
         self.assertNotIn("dec_a_prop_deg", result.matched.colnames)
         self.assertNotIn("ra_b_prop_deg", result.matched.colnames)
         self.assertNotIn("dec_b_prop_deg", result.matched.colnames)
+
+class TestParallaxPropagation(unittest.TestCase):
+    def test_measured_distance_and_position_match_astropy(self):
+        from astropy.time import Time
+        from epochmatch.core import Catalogue
+        a = make_table(["near"], [120.0], [-25.0], [10000.0], [-5000.0])
+        a["plx"] = [500.0]  # 2 pc
+        expected = SkyCoord(
+            ra=120.0 * u.deg, dec=-25.0 * u.deg,
+            pm_ra_cosdec=10000.0 * u.mas/u.yr,
+            pm_dec=-5000.0 * u.mas/u.yr, distance=2.0 * u.pc,
+            radial_velocity=0.0 * u.km/u.s,
+            obstime=Time(2000.0, format="jyear"),
+        ).apply_space_motion(new_obstime=Time(2020.0, format="jyear"))
+        cat = Catalogue(a, "A", "ra", "dec", "pmra", "pmdec", "id",
+                        parallax_col="plx")
+        prop = cat.propagated(2000.0, 2020.0)
+        self.assertAlmostEqual(prop[0].distance.to_value(u.pc),
+                               expected.distance.to_value(u.pc), places=10)
+        self.assertLess(prop[0].separation(expected).arcsec, 1e-8)
+        b = make_table(["near"], [expected.ra.deg], [expected.dec.deg], [10000.0], [-5000.0])
+        b["px_b"] = [500.0]
+        result = match_tables(a, b, epoch_a=2000.0, epoch_b=2020.0,
+                              to_epoch=2020.0, radius_arcsec=0.001,
+                              parallax_a="plx", parallax_b="px_b",
+                              include_propagated=True, id_a="id", id_b="id")
+        self.assertEqual(len(result.matched), 1)
+        self.assertAlmostEqual(result.matched[0]["ra_a_prop_deg"], expected.ra.deg, places=10)
+        self.assertAlmostEqual(result.matched[0]["dec_a_prop_deg"], expected.dec.deg, places=10)
+
+    def test_invalid_parallax_falls_back_in_original_row_order(self):
+        from astropy.table import MaskedColumn
+        from epochmatch.core import Catalogue
+        a = make_table(list("abcdefg"), np.arange(10., 80., 10.), [0.] * 7,
+                       [100.] * 7, [50.] * 7)
+        a["plx"] = MaskedColumn([100., 0., -1., np.nan, np.inf, 200., 50.],
+                                mask=[False, False, False, False, False, True, False])
+        cat = Catalogue(a, "A", "ra", "dec", "pmra", "pmdec", "id",
+                        parallax_col="plx")
+        prop = cat.propagated(2000.0, 2000.0)
+        self.assertEqual(len(prop), 7)
+        np.testing.assert_allclose(prop.distance.to_value(u.pc),
+                                   [10., 1000., 1000., 1000., 1000., 1000., 20.])
+        np.testing.assert_array_equal(prop.ra.deg, a["ra"])
+        self.assertEqual(len(cat.warnings), 1)
+        self.assertIn("5 row(s)", cat.warnings[0])
+        self.assertIn("parallax", cat.warnings[0])
+        base = Catalogue(a, "A", "ra", "dec", "pmra", "pmdec", "id")
+        self.assertEqual(base.warnings, [])
+        np.testing.assert_allclose(base.propagated(2000., 2000.).distance.to_value(u.kpc), 1.)
+
+    def test_unusable_text_parallax_falls_back_per_row(self):
+        from epochmatch.core import Catalogue
+        a = make_table(["a", "b"], [10., 20.], [0., 0.], [100., 100.], [0., 0.])
+        a["plx"] = ["5", "not available"]
+        cat = Catalogue(a, "A", "ra", "dec", "pmra", "pmdec", "id",
+                        parallax_col="plx")
+        np.testing.assert_allclose(cat.propagated(2000., 2000.).distance.to_value(u.pc),
+                                   [200., 1000.])
+        self.assertIn("1 row(s)", cat.warnings[0])
+
+    def test_missing_parallax_column_cli_is_clean_error(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir)
+            file = path / "a.csv"
+            file.write_text("ra,dec,pmra,pmdec\n10,20,0,0\n")
+            for flag in ("--parallax-a", "--parallax-b"):
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    code = cli_main([str(file), str(file), "--epoch-a", "2000",
+                                     "--epoch-b", "2001", flag, "missing",
+                                     "--out", str(path / "result")])
+                self.assertEqual(code, 2)
+                self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+                self.assertIn("missing parallax column 'missing'", err.getvalue())
+                self.assertFalse(list(path.glob("result_*.csv")))
+
+    def test_mixed_rows_keep_finite_index_mapping_and_fallback(self):
+        from epochmatch.core import Catalogue
+        a = make_table(["bad", "near", "unknown"], [np.nan, 10., 20.],
+                       [0., 0., 0.], [100., 100., 100.], [50., 50., 50.])
+        a["plx"] = [20., 100., -1.]
+        plain = Catalogue(a, "A", "ra", "dec", "pmra", "pmdec", "id")
+        measured = Catalogue(a, "A", "ra", "dec", "pmra", "pmdec", "id",
+                             parallax_col="plx")
+        plain_prop = plain.propagated(2000., 2020.)
+        measured_prop = measured.propagated(2000., 2020.)
+        self.assertEqual(len(measured_prop), 2)
+        self.assertAlmostEqual(measured_prop[0].distance.to_value(u.pc), 10., places=5)
+        self.assertEqual(measured_prop[1].distance, plain_prop[1].distance)
+        self.assertEqual(measured_prop[1].ra, plain_prop[1].ra)
+        self.assertEqual(measured_prop[1].dec, plain_prop[1].dec)
+        b = make_table(["near", "unknown"], measured_prop.ra.deg, measured_prop.dec.deg,
+                       [100., 100.], [50., 50.])
+        result = match_tables(a, b, epoch_a=2000., epoch_b=2020., to_epoch=2020.,
+                              radius_arcsec=0.001, parallax_a="plx",
+                              id_a="id", id_b="id")
+        self.assertEqual(list(result.matched["id_a"]), ["near", "unknown"])
+        self.assertEqual(list(result.unmatched_a["id_a"]), ["bad"])
+        self.assertTrue(any("1 row(s)" in w and "parallax" in w for w in result.warnings))

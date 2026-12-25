@@ -132,11 +132,46 @@ def load_catalogue(path: str) -> Table:
         )
 
 
+def _parallax_distances(table: Table, name: str, label: str) -> tuple[np.ndarray, np.ndarray]:
+    """Distances in kpc (1 / parallax in mas), with direction-only fallback."""
+    if name not in table.colnames:
+        raise EpochMatchError(
+            f"catalogue {label}: missing parallax column '{name}' "
+            f"(has: {', '.join(table.colnames)})"
+        )
+    col = table[name]
+    if col.ndim != 1:
+        raise EpochMatchError(
+            f"catalogue {label}: parallax column '{name}' must contain "
+            "one value per row"
+        )
+    try:
+        parallax = _float_column(table, name)
+    except (TypeError, ValueError, OverflowError):
+        # A single unusable text entry must not discard the other rows.
+        parallax = np.full(len(table), np.nan)
+        for i, value in enumerate(col):
+            if np.ma.is_masked(value):
+                continue
+            try:
+                parallax[i] = float(value)
+            except (TypeError, ValueError, OverflowError):
+                pass
+    valid = np.isfinite(parallax) & (parallax > 0)
+    distances = np.ones(len(table))
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        np.divide(1.0, parallax, out=distances, where=valid)
+    valid &= np.isfinite(distances) & (distances > 0)
+    distances[~valid] = 1.0
+    return distances, valid
+
+
 class Catalogue:
     """One input catalogue, normalised to plain arrays."""
 
     def __init__(self, table: Table, label: str, ra_col: str, dec_col: str,
-                 pmra_col: str, pmdec_col: str, id_col: str | None):
+                 pmra_col: str, pmdec_col: str, id_col: str | None,
+                 parallax_col: str | None = None):
         self.label = label
         self.warnings: list[str] = []
         n = len(table)
@@ -189,6 +224,19 @@ class Catalogue:
                         "are required, so it was not used)")
             self.warnings.append(msg)
 
+        self.distances = None
+        self.measured_distance = None
+        if parallax_col is not None:
+            self.distances, self.measured_distance = _parallax_distances(
+                table, parallax_col, label)
+            n_bad_parallax = int((~self.measured_distance).sum())
+            if n_bad_parallax:
+                self.warnings.append(
+                    f"catalogue {label}: {n_bad_parallax} row(s) have "
+                    f"missing or unusable parallax in '{parallax_col}'; "
+                    "using direction-only propagation for those rows"
+                )
+
         if id_col is not None:
             self.ids = [str(v) for v in table[id_col]]
             duplicates = len(self.ids) - len(set(self.ids))
@@ -236,7 +284,8 @@ class Catalogue:
             dec=self.dec[idx] * u.deg,
             pm_ra_cosdec=self.pmra[idx] * u.mas / u.yr,
             pm_dec=self.pmdec[idx] * u.mas / u.yr,
-            distance=1.0 * u.kpc,
+            distance=(1.0 if self.distances is None
+                      else self.distances[idx]) * u.kpc,
             radial_velocity=0.0 * u.km / u.s,
             obstime=Time(from_epoch, format="jyear"),
         )
@@ -248,14 +297,17 @@ class Catalogue:
             seen: list[str] = []
             for w in caught:
                 msg = _one_line(w.message)
-                # ERFA's "distance overridden" note is benign here by
-                # construction: with zero radial velocity the assumed
+                # For direction-only rows, ERFA's "distance overridden"
+                # note is benign: with zero radial velocity the assumed
                 # distance cancels out of the propagated direction
                 # (verified against an independent calculation), so
                 # ERFA substituting its own distance changes nothing.
+                # Keep this warning if any measured distance is in use.
                 # Other warnings (non-convergence, excessive velocity)
                 # are real and are surfaced below.
-                if "distance overridden" in msg:
+                if ("distance overridden" in msg
+                        and (self.measured_distance is None
+                             or not self.measured_distance[idx].any())):
                     continue
                 if msg not in seen:
                     seen.append(msg)
@@ -367,6 +419,7 @@ def match_tables(table_a: Table, table_b: Table, *,
                  ra_col="ra", dec_col="dec", pmra_col="pmra",
                  pmdec_col="pmdec", id_a=None, id_b=None,
                  include_propagated: bool = False,
+                 parallax_a=None, parallax_b=None,
                  mag_col_a=None, mag_col_b=None) -> MatchResult:
     try:
         radius_arcsec = float(radius_arcsec)
@@ -384,9 +437,9 @@ def match_tables(table_a: Table, table_b: Table, *,
             raise EpochMatchError(f"{name} must be a finite year, "
                                   f"got {val}")
     cat_a = Catalogue(table_a, "A", ra_col, dec_col, pmra_col, pmdec_col,
-                      id_a)
+                      id_a, parallax_a)
     cat_b = Catalogue(table_b, "B", ra_col, dec_col, pmra_col, pmdec_col,
-                      id_b)
+                      id_b, parallax_b)
 
     if (mag_col_a is None) != (mag_col_b is None):
         raise EpochMatchError(

@@ -41,8 +41,17 @@ epochmatch catalogue_a.csv catalogue_b.fits --epoch-a 2000.0 --epoch-b 2015.5 --
   degrees; they are converted to degrees before propagation. Numeric columns
   follow the same path as before. Rename them with `--ra-col`, `--dec-col`,
   `--pmra-col`, `--pmdec-col`; `--id-a` / `--id-b` name an ID column (default: the row number).
+- `--parallax-a` / `--parallax-b` name optional parallax columns in mas
+  independently. Usable finite positive values supply a distance for
+  propagation; invalid/masked values fall back to direction-only propagation
+  with a warning. A missing named column is an error.
 - `--propagated-columns` adds each side's propagated position at the common
   epoch to the matched output.
+- Both `--mag-col-a` and `--mag-col-b` name comparable magnitude columns.
+  They add `mag_diff` (absolute magnitude difference) to the ambiguous
+  output and sort each A row's candidates smallest first. Ties keep
+  positional order; missing/non-finite differences are NaN and last.
+  Omit both for unchanged output.
 
 ## Reading the results
 
@@ -68,13 +77,15 @@ or proper motions are counted in a warning and reported as unmatched.
 
 ## Limits
 
-- Directions only: propagation uses proper motions, not parallax or radial
-  velocity; very nearby, very fast stars over long baselines would need a
-  full space-motion treatment to be accurate.
+- Directions by default; optional measured distances with the parallax
+  flags. Radial velocity is still assumed zero: distance alone does not
+  change the propagated direction under that assumption, or account for
+  perspective acceleration from nonzero radial velocities.
 - Units are fixed by convention: degrees and mas/yr, pm_ra_cosdec. There
   are no unit-conversion flags; convert columns first if they differ.
 - Ambiguity is positional only — no probabilistic or magnitude-aware
-  matching.
+  matching. Optional magnitude ordering only ranks the reported candidate
+  pairs, never chooses a match.
 - Not built for billion-row surveys: matching is an in-memory KD-tree,
   comfortable for thousands to millions of rows, not a Gaia-scale join.
 - In dense fields the ambiguous file grows quadratically (N×N candidate
