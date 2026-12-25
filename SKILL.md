@@ -46,7 +46,7 @@ epochmatch catalogue_a.csv catalogue_b.fits --epoch-a 2000.0 --epoch-b 2015.5 --
   propagation; invalid/masked values fall back to direction-only propagation
   with a warning. A missing named column is an error.
 - `--propagated-columns` adds each side's propagated position at the common
-  epoch to the matched output.
+  epoch to the matched and ambiguous outputs.
 
 ## Reading the results
 
@@ -54,10 +54,12 @@ The command prints a four-line summary (`Matched`, `Ambiguous`,
 `Unmatched in A`, `Unmatched in B`) and writes four CSV files:
 
 - `<out>_matched.csv` — one row per matched pair, with `sep_arcsec` at the
-  common epoch plus both rows' coordinate and proper-motion columns.
+  common epoch plus both rows' coordinate and proper-motion columns;
+  optional propagated positions with `--propagated-columns`.
 - `<out>_unmatched_a.csv` / `<out>_unmatched_b.csv` — rows with no candidate, with a `reason` column (`missing_or_nonfinite_values` or `no_candidate_within_radius`).
 - `<out>_ambiguous.csv` — one row per candidate pair, with a `reason` (for
-  example `multiple_candidates_within_radius`). Ambiguous pairs are
+  example `multiple_candidates_within_radius`); optional propagated
+  positions with `--propagated-columns`. Ambiguous pairs are
   reported, never silently resolved: a non-empty file means those pairs
   still need a decision; they are not matches.
 

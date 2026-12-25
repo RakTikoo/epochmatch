@@ -814,3 +814,156 @@ class TestParallaxPropagation(unittest.TestCase):
         self.assertEqual(list(result.matched["id_a"]), ["near", "unknown"])
         self.assertEqual(list(result.unmatched_a["id_a"]), ["bad"])
         self.assertTrue(any("1 row(s)" in w and "parallax" in w for w in result.warnings))
+
+
+class TestAmbiguousPropagatedColumns(unittest.TestCase):
+    columns = ["ra_a_prop_deg", "dec_a_prop_deg",
+               "ra_b_prop_deg", "dec_b_prop_deg"]
+    base_columns = ["id_a", "id_b", "sep_arcsec", "reason"]
+
+    @staticmethod
+    def reference_position(table, row, epoch, to_epoch):
+        # Independent of epochmatch's propagation and finite-row indexing.
+        from astropy.time import Time
+        distance = 1.0
+        if "plx" in table.colnames:
+            parallax = table["plx"][row]
+            if np.isfinite(parallax) and parallax > 0:
+                distance = 1.0 / parallax
+        coord = SkyCoord(
+            ra=table["ra"][row] * u.deg, dec=table["dec"][row] * u.deg,
+            pm_ra_cosdec=table["pmra"][row] * u.mas/u.yr,
+            pm_dec=table["pmdec"][row] * u.mas/u.yr,
+            distance=distance * u.kpc, radial_velocity=0.0 * u.km/u.s,
+            obstime=Time(epoch, format="jyear"),
+        )
+        return coord.apply_space_motion(
+            new_obstime=Time(to_epoch, format="jyear"))
+
+    def setUp(self):
+        # Synthetic catalogues with one multi-candidate A row, one A row
+        # claiming a shared B row, a distinct match, and unusable rows
+        # interspersed in both catalogues' original row indices.
+        self.a = make_table(
+            ["bad-a", "a1", "a2", "match-a", "alone-a"],
+            [np.nan, 10., 10., 40., 80.],
+            [0., 30., 30. - 1.5/3600, -10., 0.],
+            [0., 500., 500., 100., 0.], [0., 300., 300., -200., 0.])
+        self.a["plx"] = [1., 100., -1., 20., 1.]
+        a1_at_b = self.reference_position(self.a, 1, 2000., 2015.5)
+        match_at_b = self.reference_position(self.a, 3, 2000., 2015.5)
+        self.b = make_table(
+            ["b1", "bad-b", "b2", "match-b", "alone-b"],
+            [a1_at_b.ra.deg, a1_at_b.ra.deg, a1_at_b.ra.deg,
+             match_at_b.ra.deg, 120.],
+            [a1_at_b.dec.deg, a1_at_b.dec.deg, a1_at_b.dec.deg + 1./3600,
+             match_at_b.dec.deg, 0.],
+            [500., np.nan, 450., 100., 0.], [300., 0., 250., -200., 0.])
+        self.b["plx"] = [50., 1., 25., 20., 1.]
+        self.kw = dict(epoch_a=2000., epoch_b=2015.5, to_epoch=2016.,
+                       radius_arcsec=2., parallax_a="plx", parallax_b="plx")
+
+    def test_candidate_positions_match_independent_astropy(self):
+        result = match_tables(self.a, self.b, **self.kw, id_a="id", id_b="id",
+                              include_propagated=True)
+        self.assertEqual(result.ambiguous.colnames,
+                         self.base_columns + self.columns)
+        self.assertEqual({(r["id_a"], r["id_b"], r["reason"])
+                          for r in result.ambiguous}, {
+            ("a1", "b1", "multiple_candidates_within_radius"),
+            ("a1", "b2", "multiple_candidates_within_radius"),
+            ("a2", "b1", "b_row_claimed_by_multiple_a_rows"),
+        })
+        self.assertEqual(len(result.ambiguous), 3)
+        self.assertEqual(list(result.matched["id_a"]), ["match-a"])
+        self.assertEqual(list(result.unmatched_a["id_a"]), ["bad-a", "alone-a"])
+        self.assertEqual(list(result.unmatched_b["id_b"]), ["bad-b", "alone-b"])
+        for row in result.ambiguous:
+            ai = list(self.a["id"]).index(row["id_a"])
+            bi = list(self.b["id"]).index(row["id_b"])
+            expected_a = self.reference_position(self.a, ai, 2000., 2016.)
+            expected_b = self.reference_position(self.b, bi, 2015.5, 2016.)
+            np.testing.assert_allclose(
+                [row[name] for name in self.columns],
+                [expected_a.ra.deg, expected_a.dec.deg,
+                 expected_b.ra.deg, expected_b.dec.deg],
+                rtol=0, atol=1e-10)
+
+    def test_duplicate_display_ids_keep_candidate_row_positions(self):
+        expected = match_tables(self.a, self.b, **self.kw,
+                                include_propagated=True).ambiguous
+        self.a["id"][2] = "a1"
+        self.b["id"][2] = "b1"
+        actual = match_tables(self.a, self.b, **self.kw, id_a="id", id_b="id",
+                              include_propagated=True).ambiguous
+        self.assertEqual(len(actual), len(expected))
+        for name in self.columns + ["sep_arcsec", "reason"]:
+            np.testing.assert_array_equal(actual[name], expected[name])
+
+    def test_flag_only_adds_positions_without_changing_existing_outputs(self):
+        plain = match_tables(self.a, self.b, **self.kw, id_a="id", id_b="id")
+        flagged = match_tables(self.a, self.b, **self.kw, id_a="id", id_b="id",
+                               include_propagated=True)
+        self.assertEqual(plain.ambiguous.colnames, self.base_columns)
+        self.assertEqual(flagged.ambiguous.colnames,
+                         self.base_columns + self.columns)
+        self.assertEqual(plain.warnings, flagged.warnings)
+        for name in ("matched", "unmatched_a", "unmatched_b", "ambiguous"):
+            expected = getattr(plain, name)
+            actual = getattr(flagged, name)
+            a, b = io.StringIO(), io.StringIO()
+            expected.write(a, format="ascii.csv")
+            actual[expected.colnames].write(b, format="ascii.csv")
+            self.assertEqual(a.getvalue(), b.getvalue(), name)
+
+    def test_empty_ambiguous_csv_has_optional_headers(self):
+        a, b = self.a[[3]], self.b[[3]]
+        for include in (False, True):
+            with self.subTest(include=include):
+                result = match_tables(a, b, **self.kw, id_a="id", id_b="id",
+                                      include_propagated=include)
+                self.assertEqual(len(result.matched), 1)
+                self.assertEqual(len(result.ambiguous), 0)
+                names = self.base_columns + (self.columns if include else [])
+                self.assertEqual(result.ambiguous.colnames, names)
+                output = io.StringIO()
+                result.ambiguous.write(output, format="ascii.csv")
+                self.assertEqual(output.getvalue(), ",".join(names) + "\n")
+
+    def test_cli_propagated_columns_in_worked_example(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        with tempfile.TemporaryDirectory() as d:
+            args = [str(examples / "cat_a.csv"),
+                    str(examples / "cat_b.fits"), "--epoch-a", "2000.0",
+                    "--epoch-b", "2015.5", "--to-epoch", "2016.0",
+                    "--radius", "2.0", "--id-a", "id", "--id-b", "id"]
+            for flag, prefix in (([], "plain"), (["--propagated-columns"], "prop")):
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    code = cli_main(args + flag + ["--out", str(Path(d) / prefix)])
+                self.assertEqual(code, 0, err.getvalue())
+                self.assertEqual(out.getvalue().splitlines()[:4],
+                                 ["Matched: 4", "Ambiguous: 3",
+                                  "Unmatched in A: 1", "Unmatched in B: 1"])
+            plain = Table.read(Path(d) / "plain_ambiguous.csv")
+            prop = Table.read(Path(d) / "prop_ambiguous.csv")
+            self.assertEqual(plain.colnames, self.base_columns)
+            self.assertEqual(prop.colnames, self.base_columns + self.columns)
+            self.assertEqual(len(prop), 3)
+            self.assertEqual(list(map(tuple, prop[self.base_columns])),
+                             list(map(tuple, plain)))
+            for name in ("unmatched_a", "unmatched_b"):
+                self.assertEqual((Path(d) / f"plain_{name}.csv").read_bytes(),
+                                 (Path(d) / f"prop_{name}.csv").read_bytes())
+            a = Table.read(examples / "cat_a.csv")
+            b = Table.read(examples / "cat_b.fits")
+            for row in prop:
+                ai = list(a["id"]).index(row["id_a"])
+                bi = list(b["id"]).index(row["id_b"])
+                expected_a = self.reference_position(a, ai, 2000., 2016.)
+                expected_b = self.reference_position(b, bi, 2015.5, 2016.)
+                np.testing.assert_allclose(
+                    [row[name] for name in self.columns],
+                    [expected_a.ra.deg, expected_a.dec.deg,
+                     expected_b.ra.deg, expected_b.dec.deg],
+                    rtol=0, atol=1e-10)

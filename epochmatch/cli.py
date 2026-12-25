@@ -50,7 +50,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--propagated-columns", action="store_true",
                    help="add propagated position columns (ra_a_prop_deg, "
                         "dec_a_prop_deg, ra_b_prop_deg, dec_b_prop_deg) "
-                        "to the matched output, at the common epoch")
+                        "to the matched and ambiguous outputs, at the "
+                        "common epoch")
     return p
 
 
