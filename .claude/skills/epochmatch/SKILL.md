@@ -36,7 +36,10 @@ epochmatch catalogue_a.csv catalogue_b.fits --epoch-a 2000.0 --epoch-b 2015.5 --
   (default 2.0).
 - Inputs can be CSV, VOTable or FITS tables, mixed freely.
 - Columns are `ra`, `dec` in degrees and `pmra`, `pmdec` in mas/yr
-  (pm_ra_cosdec convention). Rename them with `--ra-col`, `--dec-col`,
+  (pm_ra_cosdec convention). If `ra` / `dec` hold text, sexagesimal values
+  are accepted (`05:35:17.3`, `-05:23:28`), with RA read in hours and Dec in
+  degrees; they are converted to degrees before propagation. Numeric columns
+  follow the same path as before. Rename them with `--ra-col`, `--dec-col`,
   `--pmra-col`, `--pmdec-col`; `--id-a` / `--id-b` name an ID column (default: the row number).
 - `--propagated-columns` adds each side's propagated position at the common
   epoch to the matched output.
