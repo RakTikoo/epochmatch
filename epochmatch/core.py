@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import warnings as _warnings
 from collections import Counter
+from itertools import groupby
 
 import numpy as np
 from astropy import units as u
@@ -46,6 +47,26 @@ def _float_column(table: Table, name: str) -> np.ndarray:
             arr = arr.copy()
             arr[mask] = np.nan
     return arr
+
+
+def _magnitude_column(table: Table, name: str, label: str) -> np.ndarray:
+    if name not in table.colnames:
+        raise EpochMatchError(
+            f"catalogue {label}: missing magnitude column '{name}' "
+            f"(has: {', '.join(table.colnames)})"
+        )
+    try:
+        values = _float_column(table, name)
+    except (TypeError, ValueError):
+        raise EpochMatchError(
+            f"catalogue {label}: magnitude column '{name}' must be numeric"
+        )
+    if values.ndim != 1:
+        raise EpochMatchError(
+            f"catalogue {label}: magnitude column '{name}' must contain "
+            "one number per row"
+        )
+    return values
 
 
 def _sexagesimal_column(table: Table, name: str, role: str, label: str,
@@ -345,7 +366,8 @@ def match_tables(table_a: Table, table_b: Table, *,
                  radius_arcsec: float,
                  ra_col="ra", dec_col="dec", pmra_col="pmra",
                  pmdec_col="pmdec", id_a=None, id_b=None,
-                 include_propagated: bool = False) -> MatchResult:
+                 include_propagated: bool = False,
+                 mag_col_a=None, mag_col_b=None) -> MatchResult:
     try:
         radius_arcsec = float(radius_arcsec)
     except (TypeError, ValueError):
@@ -365,6 +387,14 @@ def match_tables(table_a: Table, table_b: Table, *,
                       id_a)
     cat_b = Catalogue(table_b, "B", ra_col, dec_col, pmra_col, pmdec_col,
                       id_b)
+
+    if (mag_col_a is None) != (mag_col_b is None):
+        raise EpochMatchError(
+            "both magnitude columns (--mag-col-a and --mag-col-b) are required"
+        )
+    if mag_col_a is not None:
+        mag_a = _magnitude_column(table_a, mag_col_a, "A")
+        mag_b = _magnitude_column(table_b, mag_col_b, "B")
 
     prop_a = cat_a.propagated(epoch_a, to_epoch)
     prop_b = cat_b.propagated(epoch_b, to_epoch)
@@ -468,6 +498,26 @@ def match_tables(table_a: Table, table_b: Table, *,
         ambiguous_t["reason"] = [r for _, _, _, r in ambiguous]
     else:
         ambiguous_t = Table(names=["id_a", "id_b", "sep_arcsec", "reason"])
+
+    if mag_col_a is not None:
+        # Only rank the already-ambiguous pairs. Use input row indices,
+        # not IDs (which need not be unique); do not alter classification.
+        aa = [a for a, _, _, _ in ambiguous]
+        bb = [b for _, b, _, _ in ambiguous]
+        with np.errstate(invalid="ignore", over="ignore"):
+            mag_diff = np.abs(mag_a[aa] - mag_b[bb])
+        mag_diff[~np.isfinite(mag_diff)] = np.nan
+        ambiguous_t["mag_diff"] = mag_diff
+        # Keep A-group order and positional ordering for equal or missing
+        # differences. Each A row's candidate pairs are contiguous.
+        if ambiguous:
+            sort_key = np.where(np.isnan(mag_diff), np.inf, mag_diff)
+            order = [
+                i
+                for _, group in groupby(range(len(aa)), key=aa.__getitem__)
+                for i in sorted(group, key=sort_key.__getitem__)
+            ]
+            ambiguous_t = ambiguous_t[order]
 
     ambiguous_pair_count = len(ambiguous_t)
     if ambiguous_pair_count > 100_000:
