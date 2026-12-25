@@ -101,6 +101,7 @@ $ epochmatch A.csv B.fits --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 --
 - Repeated IDs in a named column produce one warning per catalogue. Each occurrence after the first counts as a duplicate. Matching is unchanged.
 - `--parallax-a` / `--parallax-b` optionally name a parallax column in mas on either side independently. Finite positive values supply a distance (1/parallax in kpc) for Astropy space-motion propagation; masked, missing, non-numeric or nonpositive values fall back to the direction-only path and are counted in a warning. Missing named columns are errors.
 - `--propagated-columns` adds the propagated position of each side at the common epoch to the matched output (`ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg`, `dec_b_prop_deg`). Default behaviour is unchanged when the flag is omitted.
+- `--mag-col-a` and `--mag-col-b` together name comparable magnitude columns (e.g. `--mag-col-a g_mag --mag-col-b G`). Within each A row's ambiguous candidates, sort by absolute magnitude difference (`mag_diff`), smallest first. Equal differences keep positional order; missing/non-finite values are reported as NaN and sorted last. Both flags are required to enable this; omitting both leaves output unchanged.
 - `--to-epoch` defaults to the later of the two epochs.
 - If a catalogue has no proper-motion columns, its positions are matched as-is and a clear warning is printed — the match for that side is static, and the summary never hides that.
 - Rows with missing or non-finite coordinates or proper motions cannot match; they are counted in a warning and reported as unmatched. Masked/null values (as in Gaia-style FITS and VOTable files) count as missing — the mask is honoured, never silently dropped.
@@ -121,7 +122,7 @@ All CSV, written next to wherever you run the command:
 |---|---|
 | `<out>_matched.csv` | `id_a`, `id_b`, `sep_arcsec` (at the common epoch), plus both rows' coordinate and proper-motion columns |
 | `<out>_unmatched_a.csv` / `<out>_unmatched_b.csv` | rows with no candidate, with their coordinates and a `reason` (`missing_or_nonfinite_values` or `no_candidate_within_radius`) |
-| `<out>_ambiguous.csv` | one row per candidate pair, with separation and reason |
+| `<out>_ambiguous.csv` | one row per candidate pair, with separation and reason; optional `mag_diff` with both magnitude flags |
 
 ## Limits
 
@@ -130,7 +131,7 @@ Honest list:
 - **Directions by default; optional distance.** Without parallax flags (or for unusable parallax rows), propagation uses proper motions and an assumed distance. With a usable named parallax, it uses the measured distance in Astropy. Radial velocity is still assumed zero: distance alone cancels out of the propagated direction under that assumption, so these flags do not correct perspective acceleration from a nonzero radial velocity. For very nearby, very fast stars over long baselines, measured radial velocities would be needed to model that effect.
 - **Units are fixed by convention:** degrees and mas/yr; sexagesimal `ra` / `dec` text is read as hours / degrees and converted. There are no unit-conversion flags; convert columns in other units first if they differ.
 - **The proper-motion convention is `pm_ra_cosdec`** (the RA motion already includes the cos(Dec) factor), matching Gaia and most modern catalogues.
-- **Ambiguity is positional only.** epochmatch does not do probabilistic or magnitude-aware matching (no NWAY-style Bayesian cross-match); close pairs are reported, not resolved.
+- **Ambiguity is positional only.** epochmatch does not do probabilistic or magnitude-aware matching (no NWAY-style Bayesian cross-match); close pairs are reported, not resolved. The optional magnitude ordering only helps read the ambiguous output; it never changes which pairs match or promotes any candidate to a match. Magnitudes should be in comparable bands and systems.
 - **Not built for billion-row surveys.** Matching is a KD-tree over both catalogues in memory — comfortable for thousands to millions of rows, not a Gaia-scale join. For that, use a partitioned tool such as LSDB.
 - **Dense fields grow quadratically in the output.** If N stars on each side all fall inside one match
   radius, the ambiguous file gets N×N candidate rows — that is the honest answer, but it is big.

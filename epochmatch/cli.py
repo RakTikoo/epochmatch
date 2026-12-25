@@ -47,6 +47,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="ID column in catalogue A (default: row number)")
     p.add_argument("--id-b", default=None,
                    help="ID column in catalogue B (default: row number)")
+    p.add_argument("--mag-col-a", default=None,
+                   help="magnitude column in catalogue A (with --mag-col-b, "
+                        "sorts ambiguous candidates by absolute difference)")
+    p.add_argument("--mag-col-b", default=None,
+                   help="magnitude column in catalogue B (requires --mag-col-a)")
     p.add_argument("--propagated-columns", action="store_true",
                    help="add propagated position columns (ra_a_prop_deg, "
                         "dec_a_prop_deg, ra_b_prop_deg, dec_b_prop_deg) "
@@ -70,7 +75,8 @@ def main(argv=None) -> int:
             pmra_col=args.pmra_col, pmdec_col=args.pmdec_col,
             id_a=args.id_a, id_b=args.id_b,
             parallax_a=args.parallax_a, parallax_b=args.parallax_b,
-            include_propagated=args.propagated_columns)
+            include_propagated=args.propagated_columns,
+            mag_col_a=args.mag_col_a, mag_col_b=args.mag_col_b)
 
         for warning in result.warnings:
             print(f"warning: {warning}", file=sys.stderr)
