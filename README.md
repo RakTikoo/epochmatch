@@ -100,7 +100,7 @@ $ epochmatch A.csv B.fits --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 --
 - `--id-a` / `--id-b` name an ID column per catalogue. Without one, the ID is the row number (0-based).
 - Repeated IDs in a named column produce one warning per catalogue. Each occurrence after the first counts as a duplicate. Matching is unchanged.
 - `--parallax-a` / `--parallax-b` optionally name a parallax column in mas on either side independently. Finite positive values supply a distance (1/parallax in kpc) for Astropy space-motion propagation; masked, missing, non-numeric or nonpositive values fall back to the direction-only path and are counted in a warning. Missing named columns are errors.
-- `--propagated-columns` adds the propagated position of each side at the common epoch to the matched output (`ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg`, `dec_b_prop_deg`). Default behaviour is unchanged when the flag is omitted.
+- `--propagated-columns` adds the propagated position of each side at the common epoch to the matched and ambiguous outputs (`ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg`, `dec_b_prop_deg`). Default behaviour is unchanged when the flag is omitted.
 - `--mag-col-a` and `--mag-col-b` together name comparable magnitude columns (e.g. `--mag-col-a g_mag --mag-col-b G`). Within each A row's ambiguous candidates, sort by absolute magnitude difference (`mag_diff`), smallest first. Equal differences keep positional order; missing/non-finite values are reported as NaN and sorted last. Both flags are required to enable this; omitting both leaves output unchanged.
 - `--to-epoch` defaults to the later of the two epochs.
 - If a catalogue has no proper-motion columns, its positions are matched as-is and a clear warning is printed — the match for that side is static, and the summary never hides that.
@@ -120,9 +120,9 @@ All CSV, written next to wherever you run the command:
 
 | File | Contents |
 |---|---|
-| `<out>_matched.csv` | `id_a`, `id_b`, `sep_arcsec` (at the common epoch), plus both rows' coordinate and proper-motion columns |
+| `<out>_matched.csv` | `id_a`, `id_b`, `sep_arcsec` (at the common epoch), plus both rows' coordinate and proper-motion columns; optional propagated positions with `--propagated-columns` |
 | `<out>_unmatched_a.csv` / `<out>_unmatched_b.csv` | rows with no candidate, with their coordinates and a `reason` (`missing_or_nonfinite_values` or `no_candidate_within_radius`) |
-| `<out>_ambiguous.csv` | one row per candidate pair, with separation and reason; optional `mag_diff` with both magnitude flags |
+| `<out>_ambiguous.csv` | one row per candidate pair, with separation and reason; optional propagated positions with `--propagated-columns`; optional `mag_diff` with both magnitude flags |
 
 ## Limits
 
@@ -137,7 +137,7 @@ Honest list:
   radius, the ambiguous file gets N×N candidate rows — that is the honest answer, but it is big.
   epochmatch warns before writing output files when the ambiguous output exceeds 100,000 candidate pairs.
 - **Extreme proper motions are model-sensitive.** Propagation is exact linear space motion (via Astropy/ERFA). A constant-angular-rate approximation differs from it by ~0.3 arcsec at |pm| ≈ 100,000 mas/yr over a 16-year baseline — but no known star moves that fast (Barnard's star, the fastest, is ~10,300 mas/yr, where the difference is ~0.003 arcsec), so this does not affect real catalogues.
-- Separations are computed at the common epoch; by default the coordinate columns in the outputs are the original catalogue values, not the propagated ones. Pass `--propagated-columns` to also write the propagated positions (at the common epoch) as `ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg` and `dec_b_prop_deg` in the matched output. For a catalogue without proper-motion columns, the proper-motion columns in the matched output are NaN rather than a fabricated 0.0.
+- Separations are computed at the common epoch; by default the coordinate columns in the outputs are the original catalogue values, not the propagated ones. Pass `--propagated-columns` to also write the propagated positions (at the common epoch) as `ra_a_prop_deg`, `dec_a_prop_deg`, `ra_b_prop_deg` and `dec_b_prop_deg` in the matched and ambiguous outputs. For a catalogue without proper-motion columns, the proper-motion columns in the matched output are NaN rather than a fabricated 0.0.
 
 ## Tests
 

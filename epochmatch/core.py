@@ -549,8 +549,22 @@ def match_tables(table_a: Table, table_b: Table, *,
         ambiguous_t["id_b"] = [cat_b.ids[b] for _, b, _, _ in ambiguous]
         ambiguous_t["sep_arcsec"] = [round(s, 4) for _, _, s, _ in ambiguous]
         ambiguous_t["reason"] = [r for _, _, _, r in ambiguous]
+        if include_propagated:
+            # Candidate pairs store original table row indices. The
+            # propagated coordinates contain only finite rows, in sorted
+            # table-row order (a_rows / b_rows), so map by row, not by ID.
+            ia = np.searchsorted(a_rows, [a for a, _, _, _ in ambiguous])
+            ib = np.searchsorted(b_rows, [b for _, b, _, _ in ambiguous])
+            ambiguous_t["ra_a_prop_deg"] = prop_a.ra.deg[ia]
+            ambiguous_t["dec_a_prop_deg"] = prop_a.dec.deg[ia]
+            ambiguous_t["ra_b_prop_deg"] = prop_b.ra.deg[ib]
+            ambiguous_t["dec_b_prop_deg"] = prop_b.dec.deg[ib]
     else:
-        ambiguous_t = Table(names=["id_a", "id_b", "sep_arcsec", "reason"])
+        names = ["id_a", "id_b", "sep_arcsec", "reason"]
+        if include_propagated:
+            names += ["ra_a_prop_deg", "dec_a_prop_deg",
+                      "ra_b_prop_deg", "dec_b_prop_deg"]
+        ambiguous_t = Table(names=names)
 
     if mag_col_a is not None:
         # Only rank the already-ambiguous pairs. Use input row indices,
