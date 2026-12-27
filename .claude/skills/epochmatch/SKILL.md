@@ -77,6 +77,13 @@ If a catalogue has no proper-motion columns, its positions are matched
 as-is and a warning is printed. Rows with missing or non-finite coordinates
 or proper motions are counted in a warning and reported as unmatched.
 
+If a named ID column contains repeated values, a warning is printed for
+that catalogue. Each occurrence after the first counts as a duplicate;
+matching is unchanged.
+
+When the ambiguous output would exceed 100,000 candidate pairs,
+epochmatch prints a warning before writing the output files.
+
 ## Limits
 
 - Directions by default; optional measured distances with the parallax
