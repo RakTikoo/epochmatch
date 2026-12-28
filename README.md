@@ -48,6 +48,15 @@ $ epochmatch examples/cat_a.csv examples/cat_b.vot \
 
 The four output CSVs contain identical results. Regenerate the VOTable from the FITS example with `python examples/make_votable_example.py`.
 
+To try the same demo with synthetic parallaxes, run the command below. S2 has a blank parallax in B, so the tool warns that it uses direction-only propagation for that row. The same four pairs still match. Regenerate both CSVs with `python examples/make_parallax_example.py`.
+
+```console
+$ epochmatch examples/cat_a_parallax.csv examples/cat_b_parallax.csv \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --parallax-a parallax_mas --parallax-b parallax_mas \
+    --radius 2.0 --id-a id --id-b id --out parallax_result
+```
+
 ## Install
 
 ```console
