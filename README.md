@@ -57,6 +57,20 @@ $ epochmatch examples/cat_a_parallax.csv examples/cat_b_parallax.csv \
     --radius 2.0 --id-a id --id-b id --out parallax_result
 ```
 
+For a catalogue without proper-motion columns, use `examples/cat_nopm.csv` (the same rows as `examples/cat_a.csv` with the `pmra` and `pmdec` columns removed):
+
+```console
+$ epochmatch examples/cat_nopm.csv examples/cat_b.fits \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --radius 2.0 --id-a id --id-b id --out nopm_result
+warning: catalogue A has no proper-motion columns ('pmra'/'pmdec'); its positions were matched statically, with no epoch propagation
+Matched: 2
+Ambiguous: 0
+Unmatched in A: 4
+Unmatched in B: 6
+```
+
+The missing side is not moved, so only S2 and S4 fall inside the 2 arcsecond radius; S1 and S5 have moved too far from their listed positions, and S3 is unmatched rather than ambiguous. In `nopm_result_matched.csv`, the A-side proper-motion columns (`a_pmra`, `a_pmdec`) are empty (`nan`), never a fabricated `0.0`.
 ## Install
 
 ```console
