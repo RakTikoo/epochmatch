@@ -1081,6 +1081,30 @@ class TestAmbiguousPropagatedColumns(unittest.TestCase):
                 result.ambiguous.write(output, format="ascii.csv")
                 self.assertEqual(output.getvalue(), ",".join(names) + "\n")
 
+    def test_parallax_demo_matches_plain_ids_with_one_fallback(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        with tempfile.TemporaryDirectory() as d:
+            def run(a, b, prefix, *flags):
+                args = [str(examples / a), str(examples / b),
+                        "--epoch-a", "2000", "--epoch-b", "2015.5",
+                        "--to-epoch", "2016", "--id-a", "id", "--id-b", "id",
+                        "--out", str(Path(d) / prefix), *flags]
+                err = io.StringIO()
+                with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                    code = cli_main(args)
+                self.assertEqual(code, 0, err.getvalue())
+                pairs = Table.read(Path(d) / (prefix + "_matched.csv"))
+                return sorted(zip(pairs["id_a"], pairs["id_b"])), err.getvalue()
+
+            plain, _ = run("cat_a.csv", "cat_b.fits", "plain")
+            pairs, warning = run("cat_a_parallax.csv", "cat_b_parallax.csv",
+                                 "parallax", "--parallax-a", "parallax_mas",
+                                 "--parallax-b", "parallax_mas")
+            self.assertEqual(pairs, plain)
+            self.assertIn(("S2", "S2"), pairs)
+            self.assertIn("catalogue B: 1 row(s)", warning)
+            self.assertIn("using direction-only propagation", warning)
+
     def test_cli_propagated_columns_in_worked_example(self):
         examples = Path(__file__).resolve().parents[1] / "examples"
         with tempfile.TemporaryDirectory() as d:
