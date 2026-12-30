@@ -445,6 +445,30 @@ class TestSexagesimalCoordinates(unittest.TestCase):
         table["dec"] = ["-20:00:00"]
         return table
 
+    def test_sexagesimal_demo_has_the_same_rows_and_matches(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        degrees = Table.read(examples / "cat_a.csv")
+        sexagesimal = Table.read(examples / "cat_sex.csv")
+        other = Table.read(examples / "cat_b.fits")
+
+        # S3 is ambiguous and S6 unmatched, so check their coordinates too.
+        for key in ("id", "pmra", "pmdec"):
+            np.testing.assert_array_equal(sexagesimal[key], degrees[key])
+        coords = SkyCoord(sexagesimal["ra"], sexagesimal["dec"],
+                          unit=(u.hourangle, u.deg))
+        np.testing.assert_allclose(coords.ra.deg, degrees["ra"], rtol=0, atol=1e-10)
+        np.testing.assert_allclose(coords.dec.deg, degrees["dec"], rtol=0, atol=1e-10)
+
+        def pairs(table):
+            result = match_tables(
+                table, other, epoch_a=2000.0, epoch_b=2015.5, to_epoch=2016.0,
+                radius_arcsec=2.0, id_a="id", id_b="id")
+            return sorted(zip(result.matched["id_a"], result.matched["id_b"]))
+
+        expected = pairs(degrees)
+        self.assertEqual(len(expected), 4)
+        self.assertEqual(pairs(sexagesimal), expected)
+
     def test_string_side_a_matches_numeric_row(self):
         result = match_tables(
             self._text_catalogue(), self._numeric_catalogue(),
@@ -1112,7 +1136,8 @@ class TestAmbiguousPropagatedColumns(unittest.TestCase):
                 self.assertEqual(len(result.ambiguous), 0)
                 names = self.base_columns + (self.columns if include else [])
                 self.assertEqual(result.ambiguous.colnames, names)
-                output = io.StringIO()
+                # Astropy writes the platform line ending, including CRLF on Windows.
+                output = io.StringIO(newline=None)
                 result.ambiguous.write(output, format="ascii.csv")
                 self.assertEqual(output.getvalue(), ",".join(names) + "\n")
 
