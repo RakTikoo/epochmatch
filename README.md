@@ -79,6 +79,7 @@ Unmatched in B: 6
 ```
 
 The missing side is not moved, so only S2 and S4 fall inside the 2 arcsecond radius; S1 and S5 have moved too far from their listed positions, and S3 is unmatched rather than ambiguous. In `nopm_result_matched.csv`, the A-side proper-motion columns (`a_pmra`, `a_pmdec`) are empty (`nan`), never a fabricated `0.0`.
+
 ## Install
 
 ```console
