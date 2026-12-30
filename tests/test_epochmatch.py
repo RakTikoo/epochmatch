@@ -555,6 +555,41 @@ class TestWorkedExample(unittest.TestCase):
                 if kind.startswith("unmatched"):
                     self.assertIn("reason", Table.read(vot_output).colnames)
 
+    def test_no_proper_motion_example(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        cat_a = Table.read(examples / "cat_a.csv")
+        cat_nopm = Table.read(examples / "cat_nopm.csv")
+        self.assertEqual(cat_nopm.colnames, ["id", "ra", "dec"])
+        for column in cat_nopm.colnames:
+            self.assertEqual(list(cat_nopm[column]), list(cat_a[column]), column)
+
+        with tempfile.TemporaryDirectory() as d:
+            prefix = Path(d) / "nopm"
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = cli_main([
+                    str(examples / "cat_nopm.csv"),
+                    str(examples / "cat_b.fits"),
+                    "--epoch-a", "2000.0", "--epoch-b", "2015.5",
+                    "--to-epoch", "2016.0", "--radius", "2.0",
+                    "--id-a", "id", "--id-b", "id", "--out", str(prefix),
+                ])
+            self.assertEqual(code, 0, err.getvalue())
+            self.assertEqual(out.getvalue().splitlines()[:4], [
+                "Matched: 2", "Ambiguous: 0",
+                "Unmatched in A: 4", "Unmatched in B: 6",
+            ])
+            self.assertIn("catalogue A has no proper-motion columns",
+                          err.getvalue())
+            matched = Table.read(str(prefix) + "_matched.csv",
+                                 format="ascii.csv")
+            self.assertEqual(list(matched["id_a"]), ["S2", "S4"])
+            self.assertEqual(list(matched["id_b"]), ["S2", "S4"])
+            for column in ("a_pmra", "a_pmdec"):
+                values = np.asarray(matched[column], dtype=float)
+                self.assertTrue(np.isnan(values).all(), column)
+                self.assertFalse(np.any(values == 0.0), column)
+
 
 class TestAdversarialRegressions(unittest.TestCase):
     """Regressions from the independent adversarial review (REVIEW.md):
