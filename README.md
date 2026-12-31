@@ -80,6 +80,14 @@ Unmatched in B: 6
 
 The missing side is not moved, so only S2 and S4 fall inside the 2 arcsecond radius; S1 and S5 have moved too far from their listed positions, and S3 is unmatched rather than ambiguous. In `nopm_result_matched.csv`, the A-side proper-motion columns (`a_pmra`, `a_pmdec`) are empty (`nan`), never a fabricated `0.0`.
 
+To see the duplicate-ID warning on purpose, use `examples/cat_dup.csv` (the same stars as `examples/cat_a.csv`, with `S3` appearing twice at slightly different positions):
+
+```console
+$ epochmatch examples/cat_dup.csv examples/cat_b.fits \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --radius 2.0 --id-a id --id-b id --out dup_result
+```
+
 ## Install
 
 ```console
