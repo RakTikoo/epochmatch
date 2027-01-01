@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>no_candidate_within_radius — the star is in both catalogues, but it moved — epochmatch by RakTikoo</title>
+<meta name="description" content="A star that is plainly in both catalogues comes back unmatched with the reason no_candidate_within_radius when the two catalogues were measured at different epochs and the match is done at the listed positions. epochmatch propagates both catalogues to a common epoch first. Worked example with real output.">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; color: #1a1a1a; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.92em; }
+  pre { background: #f6f6f6; padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.7rem; text-align: left; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; font-size: 0.9rem; color: #555; }
+  a { color: #0b5cad; }
+</style>
+</head>
+<body>
+
+<h1><code>no_candidate_within_radius</code> — the star is in both catalogues, but it moved</h1>
+
+<p>You cross-match two catalogues of the same field. A star you can
+see in both comes back unmatched, with the reason
+<code>no_candidate_within_radius</code>. Nothing is wrong with the
+star — the two catalogues were measured at different epochs, and the
+star moved between them. A star with a proper motion of 390 mas/yr
+moves about 6 arcsec in 15.5 years, far outside a normal 1–2 arcsec
+match radius. A match done at the listed positions treats the sky as
+frozen, so movers silently mismatch or vanish.</p>
+
+<p><a href="https://github.com/RakTikoo/epochmatch">epochmatch</a>
+propagates both catalogues to one shared epoch with their proper
+motions before matching, and reports every row as matched, ambiguous
+or unmatched with a reason — never a guessed match. This page runs
+the shipped example both ways: matched at the listed positions, then
+propagated.</p>
+
+<h2>Install</h2>
+
+<pre><code>pip install epochmatch</code></pre>
+
+<p>(Python 3.10+; Astropy, NumPy and SciPy.)</p>
+
+<h2>1. The failure: match at the listed positions</h2>
+
+<p>The repository ships <code>examples/cat_a.csv</code> (6 stars at
+epoch 2000.0) and <code>examples/cat_b.fits</code> (the same field at
+epoch 2015.5). Run against the copy of catalogue A that has no
+proper-motion columns (<code>examples/cat_nopm.csv</code>), the match
+is static — this is what any positional matcher sees:</p>
+
+<pre><code>$ epochmatch examples/cat_nopm.csv examples/cat_b.fits \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --radius 2.0 --id-a id --id-b id --out nopm_result
+warning: catalogue A has no proper-motion columns ('pmra'/'pmdec'); its positions were matched statically, with no epoch propagation
+Matched: 2
+Ambiguous: 0
+Unmatched in A: 4
+Unmatched in B: 6</code></pre>
+
+<p>Three of the four unmatched A rows are stars that are in both
+catalogues. They land in <code>nopm_result_unmatched_a.csv</code>
+with the same reason:</p>
+
+<pre><code>id_a,a_ra,a_dec,reason
+S1,150.0,20.0,no_candidate_within_radius
+S3,150.1,20.08,no_candidate_within_radius
+S5,150.2,20.16,no_candidate_within_radius
+S6,150.25,20.2,no_candidate_within_radius</code></pre>
+
+<p>Only S6 is genuinely absent from catalogue B. S1, S3 and S5 are
+false alarms caused by motion: S3's proper motion is 300, −250
+mas/yr, about 6 arcsec over the 15.5 years between the epochs —
+three times the match radius.</p>
+
+<h2>2. The same catalogues, propagated to a common epoch</h2>
+
+<pre><code>$ epochmatch examples/cat_a.csv examples/cat_b.fits \
+    --epoch-a 2000.0 --epoch-b 2015.5 --to-epoch 2016.0 \
+    --radius 2.0 --id-a id --id-b id --out demo_result
+Matched: 4
+Ambiguous: 3
+Unmatched in A: 1
+Unmatched in B: 1</code></pre>
+
+<p>S1 and S5 are recovered as matches, and the only unmatched A row
+is S6, the star that really is missing. S3 is recovered too — but
+honestly, as ambiguous: at the common epoch it has three B rows
+inside the radius (its true counterpart plus two planted
+neighbours), so all three pairs are listed in
+<code>demo_result_ambiguous.csv</code> with the reason
+<code>multiple_candidates_within_radius</code> instead of one being
+guessed:</p>
+
+<pre><code>id_a,id_b,sep_arcsec,reason
+S3,S3,0.0,multiple_candidates_within_radius
+S3,D1,0.7514,multiple_candidates_within_radius
+S3,D2,1.0975,multiple_candidates_within_radius</code></pre>
+
+<h2>Honest limits</h2>
+
+<p>Propagation uses proper motions and, by default, an assumed
+distance; radial velocity is assumed zero, so for very nearby, very
+fast stars over long baselines the propagated direction is not exact
+(the README quantifies this: even at Barnard's star's ~10,300 mas/yr
+the modelling difference is ~0.003 arcsec over 16 years). Proper
+motions must use the <code>pm_ra_cosdec</code> convention, as in
+Gaia. Ambiguity is positional only — epochmatch does not do
+probabilistic or magnitude-aware matching, so close pairs are
+reported, not resolved. And it is not built for billion-row surveys:
+matching is an in-memory KD-tree, comfortable for thousands to
+millions of rows. The full limits list is in the
+<a href="https://github.com/RakTikoo/epochmatch">repository README</a>;
+the demo counts behind this page are on the
+<a href="numbers.html">measured results</a> page.</p>
+
+<footer>
+  <p><a href="https://github.com/RakTikoo/epochmatch">epochmatch by RakTikoo</a> — free and open source (MIT)</p>
+</footer>
+
+</body>
+</html>
