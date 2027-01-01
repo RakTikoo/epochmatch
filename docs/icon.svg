@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#2C3E5C"/>
+<stop offset="0.55" stop-color="#22314A"/>
+<stop offset="1" stop-color="#16212F"/>
+</linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+<stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect x="4" y="4" width="120" height="120" rx="27" fill="url(#tile)"/>
+<rect x="4" y="4" width="120" height="120" rx="27" fill="url(#sheen)"/>
+<rect x="5.5" y="5.5" width="117" height="117" rx="25.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.05"/>
+<g transform="translate(0 2.2)" opacity="0.38">
+<path d="M 36 84 Q 64 34 92 46" fill="none" stroke="#0A111F" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 34 73 Q 36.4 85.6 49 88 Q 36.4 90.4 34 103 Q 31.6 90.4 19 88 Q 31.6 85.6 34 73 Z" fill="#0A111F"/>
+<path d="M 94 27 Q 96.4 39.6 109 42 Q 96.4 44.4 94 57 Q 91.6 44.4 79 42 Q 91.6 39.6 94 27 Z" fill="#0A111F"/>
+</g>
+<path d="M 36 84 Q 64 34 92 46" fill="none" stroke="#38BDF8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 34 73 Q 36.4 85.6 49 88 Q 36.4 90.4 34 103 Q 31.6 90.4 19 88 Q 31.6 85.6 34 73 Z" fill="#F4F7FA"/>
+<path d="M 94 27 Q 96.4 39.6 109 42 Q 96.4 44.4 94 57 Q 91.6 44.4 79 42 Q 91.6 39.6 94 27 Z" fill="#F4F7FA"/>
+</svg>
