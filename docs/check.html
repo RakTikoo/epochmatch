@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-match two catalogues from different epochs — epochmatch web checker</title>
+<meta name="description" content="Cross-match two star catalogues taken at different epochs, in your browser. Free, no install, nothing is uploaded: the real epochmatch runs in your browser, propagating positions with proper motions before matching, and reporting ambiguous pairs instead of guessing.">
+<style>
+  :root{--ink:#1c2733;--muted:#5a6a78;--line:#d4dde4;--bg:#f6f8fa;--panel:#fff;--accent:#8a5a0a;--ok:#1d7a3a;--bad:#b3261e}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  main{max-width:880px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:28px;margin:0 0 4px} h1 .name{color:var(--accent)}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:0 0 18px}
+  label{font-weight:600;display:block;margin-bottom:6px}
+  textarea{width:100%;min-height:130px;resize:vertical;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--ink);background:#fbfcfd}
+  input[type=text]{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;width:100%}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-top:12px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+  button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--accent);border-radius:8px;background:var(--accent);color:#fff;padding:9px 18px}
+  button.secondary{background:#fff;color:var(--accent)} button:disabled{opacity:.55;cursor:wait}
+  .status{color:var(--muted)} .verdict{font-size:20px;font-weight:700;margin:0 0 6px}
+  .verdict.valid{color:var(--ok)} .verdict.invalid{color:var(--bad)}
+  pre.out{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#fbfcfd;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0 0}
+  table.res{border-collapse:collapse;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;margin-top:10px;display:block;overflow-x:auto}
+  table.res th,table.res td{border:1px solid var(--line);padding:4px 8px;text-align:left;white-space:nowrap}
+  .hidden{display:none}
+  .fineprint{color:var(--muted);font-size:14px} a{color:var(--accent)}
+  footer{margin-top:3rem;padding-top:1rem;border-top:1px solid #ddd;font-size:.9rem;color:#555}
+  .panel.dragging{outline:2px dashed var(--accent);outline-offset:-6px}
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="name">epochmatch</span> — cross-match two catalogues from different epochs</h1>
+  <p class="sub">
+    Paste or upload two catalogues of the same field taken at different epochs.
+    epochmatch propagates both to a common epoch with their proper motions
+    (rigorous direction propagation, with parallax where a column is given) and
+    then matches by position. A star with more than one candidate inside the
+    radius is reported as <strong>ambiguous</strong> — never silently given the
+    nearest neighbour. It runs entirely in your browser; <strong>nothing is
+    uploaded</strong>.
+  </p>
+
+  <div class="panel" id="panelA">
+    <label for="catA">Catalogue A (CSV or VOTable text)</label>
+    <textarea id="catA" spellcheck="false" placeholder="id,ra,dec,pmra,pmdec&#10;S1,150.0,20.0,120.0,-50.0&#10;..."></textarea>
+    <div class="row">
+      <span><label for="fileA" style="display:inline;font-weight:400;">or upload A (.csv, .vot, .fits):</label>
+      <input id="fileA" type="file" accept=".csv,.vot,.xml,.fits,.fit,.fts"></span>
+    </div>
+  </div>
+
+  <div class="panel" id="panelB">
+    <label for="catB">Catalogue B (CSV or VOTable text)</label>
+    <textarea id="catB" spellcheck="false" placeholder="id,ra,dec,pmra,pmdec&#10;S1,150.0005,19.9998,120.0,-50.0&#10;..."></textarea>
+    <div class="row">
+      <span><label for="fileB" style="display:inline;font-weight:400;">or upload B (.csv, .vot, .fits):</label>
+      <input id="fileB" type="file" accept=".csv,.vot,.xml,.fits,.fit,.fts"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="grid" style="margin-top:0">
+      <div>
+        <label for="epochA">Epoch of catalogue A (year, required)</label>
+        <input type="text" id="epochA" placeholder="e.g. 2000.0">
+      </div>
+      <div>
+        <label for="epochB">Epoch of catalogue B (year, required)</label>
+        <input type="text" id="epochB" placeholder="e.g. 2015.5">
+      </div>
+      <div>
+        <label for="toEpoch">Common epoch (optional — default: the later epoch)</label>
+        <input type="text" id="toEpoch" placeholder="e.g. 2016.0">
+      </div>
+      <div>
+        <label for="radius">Match radius, arcsec</label>
+        <input type="text" id="radius" value="2.0">
+      </div>
+      <div>
+        <label for="idA">ID column in A (optional)</label>
+        <input type="text" id="idA" placeholder="e.g. id">
+      </div>
+      <div>
+        <label for="idB">ID column in B (optional)</label>
+        <input type="text" id="idB" placeholder="e.g. id">
+      </div>
+      <div>
+        <label for="plxA">Parallax column in A (optional)</label>
+        <input type="text" id="plxA" placeholder="e.g. parallax_mas">
+      </div>
+      <div>
+        <label for="plxB">Parallax column in B (optional)</label>
+        <input type="text" id="plxB" placeholder="e.g. parallax_mas">
+      </div>
+    </div>
+    <p class="fineprint">Column names default to the command line's: ra, dec, pmra, pmdec (degrees and mas/yr). RA may be decimal degrees or sexagesimal hours, Dec decimal or sexagesimal degrees. A catalogue without proper-motion columns is matched statically, and the run says so in a warning.</p>
+    <div class="row">
+      <button id="run" disabled>Loading the matcher…</button>
+      <button id="sample" class="secondary" type="button">Try the sample catalogues</button>
+    </div>
+    <p class="status" id="status">Loading the matcher (a few seconds, first visit only)…</p>
+  </div>
+
+  <div class="panel hidden" id="resultPanel">
+    <p class="verdict" id="verdict"></p>
+    <pre class="out" id="summary"></pre>
+    <div id="tableWrap"></div>
+    <div class="row">
+      <button id="dlMatched" class="secondary" type="button">Download matched CSV</button>
+      <button id="dlAmb" class="secondary" type="button">Download ambiguous CSV</button>
+      <button id="dlUA" class="secondary" type="button">Download unmatched-in-A CSV</button>
+      <button id="dlUB" class="secondary" type="button">Download unmatched-in-B CSV</button>
+      <button id="report" class="secondary" type="button">Download shareable report (HTML)</button>
+    </div>
+    <p class="fineprint">The report is one self-contained HTML file with the counts and the matched table — save it, or attach it where the match is discussed.</p>
+  </div>
+
+  <p class="fineprint">
+    The browser matcher runs the same epochmatch code as the installable tool, on
+    the browser's own Astropy (7.0) and SciPy where the installable tool uses the
+    current versions; the project's CI runs both over the same catalogues — CSV,
+    VOTable and FITS inputs, sexagesimal coordinates, the parallax case, the
+    no-proper-motion case and a bad-column error — and requires the counts, the
+    warnings and all four output files to match exactly. Free and open source
+    (MIT) — <a href="https://github.com/RakTikoo/epochmatch">the epochmatch
+    repository</a> has the full details and the installable version.
+  </p>
+
+  <footer>
+    <p><a href="index.html">epochmatch</a> · <a href="no-candidate-within-radius.html">When a match comes back empty</a></p>
+    <p><a href="https://github.com/RakTikoo/epochmatch">epochmatch by RakTikoo</a> — free and open source (MIT)</p>
+    <p>More free checkers: <a href="https://raktikoo.github.io/bjd/check.html">bjd time converter</a> · <a href="https://raktikoo.github.io/fitspeek/check.html">fitspeek header check</a> · <a href="https://raktikoo.github.io/fitslog/check.html">fitslog FITS check</a> · <a href="https://raktikoo.github.io/">all the tools at raktikoo.github.io</a></p>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
+<script>
+"use strict";
+const SAMPLE_A = "id,ra,dec,pmra,pmdec\nS1,150.0,20.0,120.0,-50.0\nS2,150.05,20.04,-80.0,90.0\nS3,150.1,20.08,300.0,-250.0\nS4,150.15,20.12,40.0,10.0\nS5,150.2,20.16,-200.0,150.0\nS6,150.25,20.2,60.0,-30.0\n";
+const SAMPLE_B = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Produced with astropy.io.votable version 8.0.3\n     http://www.astropy.org/ -->\n<VOTABLE version=\"1.4\" xmlns=\"http://www.ivoa.net/xml/VOTable/v1.3\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd\">\n <RESOURCE type=\"results\">\n  <TABLE>\n   <FIELD ID=\"id\" arraysize=\"2\" datatype=\"char\" name=\"id\"/>\n   <FIELD ID=\"ra\" datatype=\"double\" name=\"ra\"/>\n   <FIELD ID=\"dec\" datatype=\"double\" name=\"dec\"/>\n   <FIELD ID=\"pmra\" datatype=\"double\" name=\"pmra\"/>\n   <FIELD ID=\"pmdec\" datatype=\"double\" name=\"pmdec\"/>\n   <DATA>\n    <TABLEDATA>\n     <TR>\n      <TD>S1</TD>\n      <TD>150.00054982443052</TD>\n      <TD>19.99978472137435</TD>\n      <TD>120</TD>\n      <TD>-50</TD>\n     </TR>\n     <TR>\n      <TD>S2</TD>\n      <TD>150.04963335572077</TD>\n      <TD>20.040387499622337</TD>\n      <TD>-80</TD>\n      <TD>90</TD>\n     </TR>\n     <TR>\n      <TD>S3</TD>\n      <TD>150.10137525375816</TD>\n      <TD>20.078923605789267</TD>\n      <TD>300</TD>\n      <TD>-250</TD>\n     </TR>\n     <TR>\n      <TD>S4</TD>\n      <TD>150.15018341533047</TD>\n      <TD>20.120043055460734</TD>\n      <TD>40</TD>\n      <TD>10</TD>\n     </TR>\n     <TR>\n      <TD>S5</TD>\n      <TD>150.19908268497232</TD>\n      <TD>20.16064583095752</TD>\n      <TD>-200</TD>\n      <TD>150</TD>\n     </TR>\n     <TR>\n      <TD>D1</TD>\n      <TD>150.1016418386903</TD>\n      <TD>20.07888888321817</TD>\n      <TD>0</TD>\n      <TD>0</TD>\n     </TR>\n     <TR>\n      <TD>D2</TD>\n      <TD>150.10119739424587</TD>\n      <TD>20.079111105440393</TD>\n      <TD>0</TD>\n      <TD>0</TD>\n     </TR>\n     <TR>\n      <TD>X1</TD>\n      <TD>151</TD>\n      <TD>21</TD>\n      <TD>10</TD>\n      <TD>-10</TD>\n     </TR>\n    </TABLEDATA>\n   </DATA>\n  </TABLE>\n </RESOURCE>\n</VOTABLE>\n";
+let pyodide=null, lastResult=null, outputs={}, fileA=null, fileB=null;
+const $=(id)=>document.getElementById(id);
+async function init(){
+  pyodide=await loadPyodide({indexURL:"https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"});
+  await pyodide.loadPackage(["astropy","scipy"]);
+  pyodide.FS.mkdir("/pkg"); pyodide.FS.mkdir("/pkg/epochmatch"); pyodide.FS.mkdir("/work");
+  for(const f of ["__init__.py","__main__.py","cli.py","core.py"]){
+    const r=await fetch("py/epochmatch/"+f); if(!r.ok) throw new Error("could not load "+f);
+    pyodide.FS.writeFile("/pkg/epochmatch/"+f, await r.text());
+  }
+  pyodide.runPython("import sys; sys.path.insert(0,'/pkg')");
+  $("status").textContent="Matcher ready. It runs the same code as the epochmatch tool you can install, here in your browser.";
+  const b=$("run"); b.disabled=false; b.textContent="Match the catalogues";
+}
+function esc(s){return String(s).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function extFor(text, file){
+  if(file) { const m=file.name.match(/\.(csv|vot|xml|fits|fit|fts)$/i); return m?("."+m[1].toLowerCase().replace("xml","vot")):".csv"; }
+  return /^\s*<\?xml|^\s*<VOTABLE/i.test(text) ? ".vot" : ".csv";
+}
+function buildArgv(nameA, nameB){
+  const a=[nameA, nameB, "--epoch-a", $("epochA").value.trim(), "--epoch-b", $("epochB").value.trim(),
+           "--radius", $("radius").value.trim()||"2.0", "--out", "/work/result"];
+  if($("toEpoch").value.trim()) a.push("--to-epoch", $("toEpoch").value.trim());
+  if($("idA").value.trim()) a.push("--id-a", $("idA").value.trim());
+  if($("idB").value.trim()) a.push("--id-b", $("idB").value.trim());
+  if($("plxA").value.trim()) a.push("--parallax-a", $("plxA").value.trim());
+  if($("plxB").value.trim()) a.push("--parallax-b", $("plxB").value.trim());
+  return a;
+}
+async function runMatch(){
+  const textA=$("catA").value, textB=$("catB").value;
+  if(!fileA && !textA.trim()){ $("status").textContent="Paste or upload catalogue A first."; return; }
+  if(!fileB && !textB.trim()){ $("status").textContent="Paste or upload catalogue B first."; return; }
+  if(!$("epochA").value.trim()||!$("epochB").value.trim()){ $("status").textContent="State both epochs — epochmatch does not guess them."; return; }
+  const bytesA = fileA ? new Uint8Array(await fileA.arrayBuffer()) : new TextEncoder().encode(textA);
+  const bytesB = fileB ? new Uint8Array(await fileB.arrayBuffer()) : new TextEncoder().encode(textB);
+  const nameA="/work/a"+extFor(textA, fileA), nameB="/work/b"+extFor(textB, fileB);
+  pyodide.globals.set("bytesA", bytesA); pyodide.globals.set("bytesB", bytesB);
+  pyodide.globals.set("nameA", nameA); pyodide.globals.set("nameB", nameB);
+  pyodide.globals.set("argv", buildArgv(nameA, nameB));
+  const jsonText=pyodide.runPython([
+    "import io, json, os, contextlib",
+    "for _n in ('result_matched.csv','result_unmatched_a.csv','result_unmatched_b.csv','result_ambiguous.csv'):",
+    "    try:",
+    "        os.remove('/work/'+_n)",
+    "    except OSError:",
+    "        pass",
+    "open(nameA,'wb').write(bytes(bytesA.to_py()))",
+    "open(nameB,'wb').write(bytes(bytesB.to_py()))",
+    "from epochmatch import cli",
+    "_o, _e = io.StringIO(), io.StringIO()",
+    "try:",
+    "    with contextlib.redirect_stdout(_o), contextlib.redirect_stderr(_e):",
+    "        _code = cli.main([str(x) for x in argv.to_py()])",
+    "except SystemExit as _x:",
+    "    _code = _x.code if isinstance(_x.code, int) else 2",
+    "_outs = {}",
+    "for _n in ('result_matched.csv','result_unmatched_a.csv','result_unmatched_b.csv','result_ambiguous.csv'):",
+    "    _p = '/work/'+_n",
+    "    if os.path.exists(_p):",
+    "        _outs[_n] = open(_p).read()",
+    "json.dumps({'code': _code, 'stdout': _o.getvalue(), 'stderr': _e.getvalue(), 'outputs': _outs})"
+  ].join("\n"));
+  lastResult=JSON.parse(jsonText); outputs=lastResult.outputs||{}; showResult();
+}
+function countRows(csv){ if(!csv) return 0; const n=csv.trim().split("\n").length-1; return n<0?0:n; }
+function showResult(){
+  const r=lastResult, panel=$("resultPanel"); panel.classList.remove("hidden");
+  const v=$("verdict");
+  if(r.code===0){
+    v.textContent="MATCHED "+countRows(outputs["result_matched.csv"])+" · AMBIGUOUS "+countRows(outputs["result_ambiguous.csv"])+" · UNMATCHED IN A "+countRows(outputs["result_unmatched_a.csv"])+" · UNMATCHED IN B "+countRows(outputs["result_unmatched_b.csv"]);
+    v.className="verdict valid";
+    $("summary").textContent=((r.stderr||"").trim()?(r.stderr.trim()+"\n"):"")+r.stdout.replaceAll("/work/","").trim();
+  }else{
+    v.textContent="NOT MATCHED — the run stopped"; v.className="verdict invalid";
+    $("summary").textContent=(r.stderr||"").trim()||(r.stdout||"").trim();
+  }
+  const wrap=$("tableWrap"); wrap.innerHTML="";
+  const matched=outputs["result_matched.csv"];
+  if(r.code===0 && matched){
+    const lines=matched.trim().split("\n");
+    const t=document.createElement("table"); t.className="res";
+    lines.slice(0,13).forEach((ln,i)=>{
+      const tr=document.createElement("tr");
+      ln.split(",").forEach(c=>{const cell=document.createElement(i===0?"th":"td"); cell.textContent=c; tr.appendChild(cell);});
+      t.appendChild(tr);
+    });
+    const cap=document.createElement("p"); cap.className="fineprint"; cap.textContent="The matched pairs:"; wrap.appendChild(cap); wrap.appendChild(t);
+    if(lines.length>13){ const p=document.createElement("p"); p.className="fineprint"; p.textContent="Showing the first 12 of "+(lines.length-1)+" matched pairs — the downloads have all of them."; wrap.appendChild(p); }
+  }
+  panel.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function download(name, content, type){
+  const blob=new Blob([content],{type:type||"text/csv"}); const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name; a.click(); URL.revokeObjectURL(a.href);
+}
+function buildReport(){
+  const when=new Date().toISOString().slice(0,16).replace("T"," ")+" UTC";
+  const matched=outputs["result_matched.csv"]||"";
+  const rows=matched.trim().split("\n").map((ln,i)=>"<tr>"+ln.split(",").map(c=>"<"+(i===0?"th":"td")+">"+esc(c)+"</"+(i===0?"th":"td")+">").join("")+"</tr>").join("\n");
+  return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>epochmatch report</title><style>body{font:15px/1.55 -apple-system,'Segoe UI',Roboto,sans-serif;color:#1c2733;max-width:980px;margin:0 auto;padding:28px 18px}table{border-collapse:collapse;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace}td,th{border:1px solid #d4dde4;padding:4px 8px}pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#f6f8fa;border:1px solid #d4dde4;border-radius:8px;padding:10px}footer{margin-top:2rem;color:#5a6a78;font-size:.9rem}</style></head><body>"
+    +"<h1>epochmatch report</h1><p>Cross-matched on "+esc(when)+", in the browser — nothing was uploaded.</p><pre>"+esc(((lastResult.stderr||"").trim()?(lastResult.stderr.trim()+"\n"):"")+(lastResult.stdout||"").replaceAll("/work/","").trim())+"</pre>"
+    +"<h2>Matched pairs</h2><table>"+rows+"</table>"
+    +"<footer><p>Checked by <a href=\"https://raktikoo.github.io/tools/epochmatch/\">epochmatch</a> · <a href=\"https://github.com/RakTikoo/epochmatch\">epochmatch by RakTikoo</a> — free and open source (MIT)</p></footer></body></html>";
+}
+$("run").addEventListener("click", runMatch);
+$("sample").addEventListener("click", ()=>{
+  fileA=null; fileB=null; $("fileA").value=""; $("fileB").value="";
+  $("catA").value=SAMPLE_A; $("catB").value=SAMPLE_B;
+  $("epochA").value="2000.0"; $("epochB").value="2015.5"; $("toEpoch").value="2016.0";
+  $("radius").value="2.0"; $("idA").value="id"; $("idB").value="id"; $("plxA").value=""; $("plxB").value="";
+  if(pyodide) runMatch();
+});
+function bindDrop(panelId, setFile, areaId){
+  const panel=$(panelId);
+  ["dragenter","dragover"].forEach(t=>panel.addEventListener(t,(ev)=>{ ev.preventDefault(); panel.classList.add("dragging"); }));
+  ["dragleave","drop"].forEach(t=>panel.addEventListener(t,(ev)=>{ ev.preventDefault(); panel.classList.remove("dragging"); }));
+  panel.addEventListener("drop", async (ev)=>{ const f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0]; if(!f) return; setFile(f); if(!/\.fits$|\.fit$|\.fts$/i.test(f.name)){ $(areaId).value=await f.text(); } });
+}
+bindDrop("panelA", (f)=>{ fileA=f; }, "catA");
+bindDrop("panelB", (f)=>{ fileB=f; }, "catB");
+$("fileA").addEventListener("change", async (ev)=>{ const f=ev.target.files[0]; if(!f) return; fileA=f; if(!/\.fits$|\.fit$|\.fts$/i.test(f.name)) $("catA").value=await f.text(); });
+$("fileB").addEventListener("change", async (ev)=>{ const f=ev.target.files[0]; if(!f) return; fileB=f; if(!/\.fits$|\.fit$|\.fts$/i.test(f.name)) $("catB").value=await f.text(); });
+$("catA").addEventListener("input", ()=>{ fileA=null; });
+$("catB").addEventListener("input", ()=>{ fileB=null; });
+$("dlMatched").addEventListener("click", ()=>{ if(outputs["result_matched.csv"]) download("matched.csv", outputs["result_matched.csv"]); });
+$("dlAmb").addEventListener("click", ()=>{ if(outputs["result_ambiguous.csv"]) download("ambiguous.csv", outputs["result_ambiguous.csv"]); });
+$("dlUA").addEventListener("click", ()=>{ if(outputs["result_unmatched_a.csv"]) download("unmatched_a.csv", outputs["result_unmatched_a.csv"]); });
+$("dlUB").addEventListener("click", ()=>{ if(outputs["result_unmatched_b.csv"]) download("unmatched_b.csv", outputs["result_unmatched_b.csv"]); });
+$("report").addEventListener("click", ()=>{ if(lastResult&&lastResult.code===0) download("epochmatch-report.html", buildReport(), "text/html"); });
+init().catch((err)=>{ $("status").textContent="The matcher could not be loaded ("+err.message+"). Check your connection and reload the page."; });
+</script>
+</body>
+</html>

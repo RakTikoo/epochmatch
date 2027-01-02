@@ -16,3 +16,34 @@ jobs:
         run: pip install .
       - name: Run tests
         run: python run_tests.py
+
+  web-hash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Browser package matches the tool package
+        run: |
+          for f in __init__ __main__ cli core; do
+            cmp epochmatch/$f.py docs/py/epochmatch/$f.py
+          done
+
+  web-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install
+        run: pip install .
+      - name: Expected results (CPython)
+        run: python tools/web_parity_expected.py > /tmp/expected.json
+      - name: Pyodide runtime
+        run: |
+          mkdir -p /tmp/pyodide-env && cd /tmp/pyodide-env
+          npm init -y >/dev/null 2>&1 && npm install pyodide@0.27.7 >/dev/null 2>&1
+      - name: Browser results match (Pyodide)
+        run: PYODIDE_DIR=/tmp/pyodide-env/node_modules/pyodide node tools/web_parity.mjs /tmp/expected.json
